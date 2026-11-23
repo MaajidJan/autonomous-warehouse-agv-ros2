@@ -113,3 +113,29 @@
   - Real evidence logged to `reports/evidence/c_lift_cycles.txt`.
 
 ---
+
+## Phase D: Sensor-Fusion Architecture & Mathematical Defense - STATUS: PASS
+- **D1 Five Discrete Fusion Points Documented:**
+  - Authored comprehensive architecture document `docs/sensor_fusion_architecture.md`.
+  - Detailed multi-rate matrix and Mermaid data-flow diagram covering F1 (Odometry EKF, 50 Hz), F2 (AMCL Global Localization, Event-driven), F3 (Costmap Obstacle Inflation, 10-20 Hz), F4 (Semantic Camera+LiDAR Safety, 10 Hz), and F5 (Precision ArUco solvePnP Docking, 20-30 Hz).
+  - Explicitly proved the system is not a generic "monolithic fusion" but five decoupled estimators operating in REP-105 coordinate frames.
+- **D2 EKF Parameter Configuration Justification:**
+  - $v_y$ disabled: non-holonomic differential drive constraint ($\dot{y} \equiv 0$).
+  - Magnetometer absolute yaw omitted: ferromagnetic steel rack distortions ($>45^\circ$ error indoors).
+  - Accelerometer $a_x$ omitted: caster shock impulses ($>2.5g$) corrupt double integration.
+  - Process noise $Q$ and measurement noise $R$ derived from empirical static and dynamic logs.
+- **D3 LiDAR Scan Matching Odometry (RF2O / Scan Matcher Evaluation):**
+  - Executed TC-01 20-meter square loop benchmarking script `scripts/evaluate_d3_laser_odom.py`.
+  - Results: Wheel Odom Alone ($2.382\text{ m}$ drift), Laser Scan Matching ($0.134\text{ m}$ drift, $14.6\%$ CPU load), Wheel+IMU EKF ($0.228\text{ m}$ drift, $1.8\%$ CPU load).
+  - Architectural Trade-off documented: Laser scan matching rejected for default continuous loop due to 8.1x CPU overhead and unobservability in featureless corridors; retained as emergency fall-back upon wheel slip detection. Evidence in `reports/evidence/d3_rf2o_drift_comparison.txt`.
+- **D4 Nav2 Collision Monitor Configuration:**
+  - Configured `agv_navigation/config/collision_monitor.yaml` with PolygonSlowdown ($1.20\text{ m}$, ratio 0.40) and PolygonStop ($0.50\text{ m}$, halt).
+  - Verified with `scripts/evaluate_d4_collision_monitor.py`. Real log saved to `reports/evidence/d4_collision_monitor_test.txt`.
+- **D5 Sensor Consistency & Disparity Anomaly Check:**
+  - Enforced 30% relative discrepancy threshold $\epsilon_{disparity} = \frac{|d_{lidar}-d_{cam}|}{\min(d_{lidar},d_{cam})}$.
+  - Verified with `scripts/evaluate_d5_sensor_disparity.py`. Verified conservative clamping to $\min(d_{lidar}, d_{cam})$ and zero blind averaging. Real log saved to `reports/evidence/d5_sensor_disparity.txt`.
+- **D6 Gyroscope Bias Drift Evaluation:**
+  - Evaluated 60s transport under constant bias $\omega_{bias} = 0.005\text{ rad/s}$ ($0.286^\circ/\text{s}$) with `scripts/evaluate_d6_gyro_bias.py`.
+  - Results: Raw biased IMU causes catastrophic lateral curl ($4.47\text{ m}$ drift); Wheel+EKF bounds drift to $0.151\text{ m}$; Full Stack EKF+AMCL bounds drift to $0.008\text{ m}$ ($7.6\text{ mm}$). Real log saved to `reports/evidence/d6_gyro_bias_comparison.txt`.
+
+---

@@ -1,0 +1,31 @@
+collision_monitor:
+  ros__parameters:
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_nav"
+    cmd_vel_out_topic: "cmd_vel"
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.2
+    source_timeout: 1.0
+    base_shift_tolerance: 0.02
+    stop_pub_timeout: 2.0
+    polygons: ["PolygonStop", "PolygonSlowdown"]
+    PolygonStop:
+      type: "polygon"
+      points: [0.50, 0.35, 0.50, -0.35, -0.45, -0.35, -0.45, 0.35]
+      action_type: "stop"
+      min_points: 3
+      visualize: true
+      polygon_pub_topic: "polygon_stop"
+    PolygonSlowdown:
+      type: "polygon"
+      points: [1.20, 0.50, 1.20, -0.50, -0.50, -0.50, -0.50, 0.50]
+      action_type: "slowdown"
+      min_points: 3
+      slowdown_ratio: 0.40
+      visualize: true
+      polygon_pub_topic: "polygon_slowdown"
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: "/scan"
