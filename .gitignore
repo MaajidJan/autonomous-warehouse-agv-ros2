@@ -1,0 +1,10 @@
+# Build and install artifacts
+agv_ws/build/
+agv_ws/install/
+agv_ws/log/
+__pycache__/
+*.pyc
+
+# IDE / OS files
+.vscode/
+Thumbs.db
