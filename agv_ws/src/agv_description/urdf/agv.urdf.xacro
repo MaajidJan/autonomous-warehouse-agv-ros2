@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- ==============================================================================
+     Autonomous Warehouse AGV - Master Kinematic URDF/Xacro Model
+     Differential Drive with Dual Omnidirectional Supports, 2D LiDAR, 9-DOF IMU, Camera
+     ============================================================================== -->
+<robot name="warehouse_agv" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Core Inertial & Geometric Properties -->
+  <xacro:include filename="$(find agv_description)/urdf/agv_properties.xacro" />
+
+  <!-- Chassis Body & Ground Footprint -->
+  <xacro:include filename="$(find agv_description)/urdf/agv_chassis.xacro" />
+
+  <!-- Differential Drive Wheels & Passive Casters -->
+  <xacro:include filename="$(find agv_description)/urdf/agv_wheels.xacro" />
+
+  <!-- Physical Sensors: LiDAR, IMU, RGB-D Camera -->
+  <xacro:include filename="$(find agv_description)/urdf/agv_sensors.xacro" />
+
+  <!-- Gazebo Simulation Actuator & Sensor Plugins -->
+  <xacro:include filename="$(find agv_description)/urdf/agv_gazebo.xacro" />
+
+</robot>
+

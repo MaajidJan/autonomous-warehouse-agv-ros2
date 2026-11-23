@@ -1,0 +1,44 @@
+services:
+  agv_dev:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: warehouse_agv:humble
+    container_name: agv_dev_container
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    privileged: true
+    stdin_open: true
+    tty: true
+    user: agv
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - DISPLAY=${DISPLAY:-:0}
+      - WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}
+      - XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir
+      - PULSE_SERVER=/mnt/wslg/PulseServer
+      - LD_LIBRARY_PATH=/usr/lib/wsl/lib
+      - LIBGL_ALWAYS_SOFTWARE=0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - RCUTILS_COLORIZED_OUTPUT=1
+    volumes:
+      # Entire project directory mounted into container
+      - ..:/home/agv/AGV:rw
+      # Host Workspace Bind Mount
+      - ../agv_ws:/home/agv/agv_ws:rw
+      # WSLg GUI Passthrough (X11 & Wayland)
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - /mnt/wslg:/mnt/wslg:rw
+      # WSL Direct GPU & Hardware Driver Passthrough
+      - /usr/lib/wsl/lib:/usr/lib/wsl/lib:ro
+      - /dev:/dev:rw
+    command: sleep infinity

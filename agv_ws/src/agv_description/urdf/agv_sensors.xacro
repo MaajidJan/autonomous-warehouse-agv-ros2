@@ -1,0 +1,109 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ==================== 1. 2D Industrial Safety LiDAR ==================== -->
+  <link name="laser_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.04" length="0.05"/>
+      </geometry>
+      <material name="sensor_blue"/>
+    </visual>
+
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.04" length="0.05"/>
+      </geometry>
+    </collision>
+
+    <xacro:cylinder_inertia m="0.30" r="0.04" h="0.05"/>
+  </link>
+
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_link"/>
+    <!-- Positioned on elevated standoff pedestal to ensure unobstructed 360-degree scan with zero chassis clipping -->
+    <origin xyz="${lidar_offset_x} 0.0 ${chassis_height + 0.08}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Canonical standard ROS 2 laser frame -->
+  <link name="laser_frame"/>
+  <joint name="laser_frame_joint" type="fixed">
+    <parent link="laser_link"/>
+    <child link="laser_frame"/>
+    <origin xyz="0 0 0.02" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="laser_link">
+    <material>Gazebo/Blue</material>
+  </gazebo>
+
+  <!-- ==================== 2. 9-DOF Inertial Measurement Unit (IMU) ==================== -->
+  <link name="imu_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.03 0.03 0.01"/>
+      </geometry>
+      <material name="matte_dark_grey"/>
+    </visual>
+    <xacro:box_inertia m="0.05" x="0.03" y="0.03" z="0.01"/>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <!-- Positioned at the structural geometric center of mass -->
+    <origin xyz="0.0 0.0 ${imu_offset_z}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="imu_frame"/>
+  <joint name="imu_frame_joint" type="fixed">
+    <parent link="imu_link"/>
+    <child link="imu_frame"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ==================== 3. Forward Wide-Angle Perception & Docking Camera ==================== -->
+  <link name="camera_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.09 0.025"/>
+      </geometry>
+      <material name="matte_dark_grey"/>
+    </visual>
+
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.025 0.09 0.025"/>
+      </geometry>
+    </collision>
+
+    <xacro:box_inertia m="0.10" x="0.025" y="0.09" z="0.025"/>
+  </link>
+
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <!-- Mounted on front bumper face for docking fiducials and obstacle vision -->
+    <origin xyz="${camera_offset_x} 0.0 ${camera_offset_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Standard ROS Optical Frame (Z forward, X right, Y down) -->
+  <link name="camera_optical_frame"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="${-PI/2.0} 0 ${-PI/2.0}"/>
+  </joint>
+
+  <gazebo reference="camera_link">
+    <material>Gazebo/Black</material>
+  </gazebo>
+
+</robot>
+

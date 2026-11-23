@@ -1,0 +1,101 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ==================== Macro: Traction Drive Wheel ==================== -->
+  <xacro:macro name="drive_wheel" params="prefix side_y">
+    <link name="${prefix}_wheel_link">
+      <visual>
+        <origin xyz="0.0 0.0 0.0" rpy="${PI / 2.0} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="tire_black"/>
+      </visual>
+
+      <collision>
+        <origin xyz="0.0 0.0 0.0" rpy="${PI / 2.0} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+
+      <!-- Wheel rotational inertia along Y axis -->
+      <inertial>
+        <mass value="${wheel_mass}"/>
+        <origin xyz="0.0 0.0 0.0" rpy="${PI / 2.0} 0 0"/>
+        <inertia ixx="${(wheel_mass/12.0) * (3*wheel_radius*wheel_radius + wheel_width*wheel_width)}" ixy="0.0" ixz="0.0"
+                 iyy="${(wheel_mass/12.0) * (3*wheel_radius*wheel_radius + wheel_width*wheel_width)}" iyz="0.0"
+                 izz="${(wheel_mass/2.0) * (wheel_radius*wheel_radius)}"/>
+      </inertial>
+    </link>
+
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel_link"/>
+      <origin xyz="0.0 ${side_y * (wheel_track / 2.0)} 0.0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.1" friction="0.1"/>
+    </joint>
+
+    <gazebo reference="${prefix}_wheel_link">
+      <material>Gazebo/DarkGrey</material>
+      <!-- Real-world concrete Coulomb friction regime (dry sealed warehouse concrete) -->
+      <mu1>0.65</mu1>
+      <mu2>0.60</mu2>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+      <minDepth>0.001</minDepth>
+      <maxVel>1.5</maxVel>
+      <fdir1>1 0 0</fdir1>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Instantiate Left and Right Drive Wheels -->
+  <xacro:drive_wheel prefix="left"  side_y="1.0"/>
+  <xacro:drive_wheel prefix="right" side_y="-1.0"/>
+
+  <!-- ==================== Macro: Passive Low-Friction Caster ==================== -->
+  <xacro:macro name="passive_caster" params="prefix offset_x">
+    <link name="${prefix}_caster_link">
+      <visual>
+        <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+        <material name="matte_dark_grey"/>
+      </visual>
+
+      <collision>
+        <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
+        <geometry>
+          <sphere radius="${caster_radius}"/>
+        </geometry>
+      </collision>
+
+      <xacro:sphere_inertia m="${caster_mass}" r="${caster_radius}"/>
+    </link>
+
+    <joint name="${prefix}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${prefix}_caster_link"/>
+      <!-- Lower caster by (wheel_radius - caster_radius) so bottom touches ground at Z=0 -->
+      <origin xyz="${offset_x} 0.0 ${-(wheel_radius - caster_radius)}" rpy="0 0 0"/>
+    </joint>
+
+    <gazebo reference="${prefix}_caster_link">
+      <material>Gazebo/Grey</material>
+      <!-- Extremely low friction prevents kinematic fighting with differential drive -->
+      <mu1>0.001</mu1>
+      <mu2>0.001</mu2>
+      <kp>1000000.0</kp>
+      <kd>100.0</kd>
+      <minDepth>0.001</minDepth>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- Instantiate Front and Rear Support Casters -->
+  <xacro:passive_caster prefix="front" offset_x="${caster_offset_x}"/>
+  <xacro:passive_caster prefix="rear"  offset_x="-${caster_offset_x}"/>
+
+</robot>
+
