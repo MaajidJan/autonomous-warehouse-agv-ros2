@@ -229,11 +229,48 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
                 } else if (cargo_status_ == "LIFTING" || cargo_status_ == "LOWERING") {
                     cargo_badge_->setText(QString("⚙️ LIFT: %1...").arg(cargo_status_));
                     cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #f59e0b; background: #78350f; padding: 4px 8px; border-radius: 4px;");
+                } else if (cargo_status_ == "WAIT_OPERATOR_CONFIRM_LIFT") {
+                    cargo_badge_->setText("⏳ AWAITING OPERATOR CONFIRM: LIFT");
+                    cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #fbbf24; background: #78350f; padding: 4px 8px; border-radius: 4px;");
+                } else if (cargo_status_ == "WAIT_OPERATOR_CONFIRM_DROP") {
+                    cargo_badge_->setText("⏳ AWAITING OPERATOR CONFIRM: DROP");
+                    cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #38bdf8; background: #0c4a6e; padding: 4px 8px; border-radius: 4px;");
+                } else if (cargo_status_ == "FAULT") {
+                    cargo_badge_->setText("🚨 CARGO FAULT ACTIVE");
+                    cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #ef4444; background: #7f1d1d; padding: 4px 8px; border-radius: 4px;");
                 } else {
-                    cargo_badge_->setText("⚪ CARGO: EMPTY");
+                    cargo_badge_->setText(QString("⚪ CARGO: %1").arg(cargo_status_));
                     cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #94a3b8; background: #1e293b; padding: 4px 8px; border-radius: 4px;");
                     radar_widget_->setCargoLoaded(false);
                 }
+            }
+
+            // Update confirmation buttons and fault status
+            if (confirm_lift_btn_) {
+                bool can_confirm_lift = (cargo_status_ == "WAIT_OPERATOR_CONFIRM_LIFT");
+                confirm_lift_btn_->setEnabled(can_confirm_lift);
+                confirm_lift_btn_->setStyleSheet(can_confirm_lift
+                    ? "background-color: #059669; border-color: #10b981; color: #ffffff; font-weight: bold; padding: 6px; font-size: 11px;"
+                    : "background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
+            }
+            if (confirm_drop_btn_) {
+                bool can_confirm_drop = (cargo_status_ == "WAIT_OPERATOR_CONFIRM_DROP");
+                confirm_drop_btn_->setEnabled(can_confirm_drop);
+                confirm_drop_btn_->setStyleSheet(can_confirm_drop
+                    ? "background-color: #0284c7; border-color: #38bdf8; color: #ffffff; font-weight: bold; padding: 6px; font-size: 11px;"
+                    : "background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
+            }
+            if (fault_banner_lbl_) {
+                if (cargo_status_ == "FAULT") {
+                    fault_banner_lbl_->setText("🚨 FAULT: INTERLOCK TRIPPED (DRIVE/LIFT LOCKED)");
+                    fault_banner_lbl_->setStyleSheet("color: #ef4444; font-weight: bold; background: #450a0a; padding: 4px; border: 1px solid #dc2626; border-radius: 4px;");
+                } else {
+                    fault_banner_lbl_->setText("✅ SYSTEM READY - INTERLOCKS OK");
+                    fault_banner_lbl_->setStyleSheet("color: #10b981; font-size: 10px;");
+                }
+            }
+            if (reset_fault_btn_) {
+                reset_fault_btn_->setEnabled(cargo_status_ == "FAULT");
             }
         });
 
@@ -467,9 +504,35 @@ void AGVMissionControlWindow::initUi()
     lift_btn_layout->addWidget(lower_lift_btn_);
     cargo_l->addLayout(lift_btn_layout);
 
-    auto_cargo_chk_ = new QCheckBox("🤖 Autonomous Auto-Handling (Auto-Pickup & Drop)");
-    auto_cargo_chk_->setChecked(true);
-    auto_cargo_chk_->setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 11px; margin-top: 4px;");
+    // Operator Semi-Automatic Confirmation Controls
+    auto confirm_btn_layout = new QHBoxLayout();
+    confirm_lift_btn_ = new QPushButton("✅ CONFIRM LIFT");
+    confirm_lift_btn_->setEnabled(false);
+    confirm_lift_btn_->setStyleSheet("background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
+    connect(confirm_lift_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onConfirmLiftClicked);
+
+    confirm_drop_btn_ = new QPushButton("✅ CONFIRM DROP");
+    confirm_drop_btn_->setEnabled(false);
+    confirm_drop_btn_->setStyleSheet("background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
+    connect(confirm_drop_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onConfirmDropClicked);
+
+    confirm_btn_layout->addWidget(confirm_lift_btn_);
+    confirm_btn_layout->addWidget(confirm_drop_btn_);
+    cargo_l->addLayout(confirm_btn_layout);
+
+    fault_banner_lbl_ = new QLabel("✅ SYSTEM READY - INTERLOCKS OK");
+    fault_banner_lbl_->setStyleSheet("color: #10b981; font-size: 10px; padding: 2px;");
+    cargo_l->addWidget(fault_banner_lbl_);
+
+    reset_fault_btn_ = new QPushButton("🔄 RESET FAULT");
+    reset_fault_btn_->setEnabled(false);
+    reset_fault_btn_->setStyleSheet("background-color: #7f1d1d; border-color: #ef4444; color: #ffffff; font-weight: bold; padding: 4px; font-size: 10px;");
+    connect(reset_fault_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onResetFaultClicked);
+    cargo_l->addWidget(reset_fault_btn_);
+
+    auto_cargo_chk_ = new QCheckBox("⚠️ [DEMO ONLY] Autonomous Auto-Handling (Unconfirmed)");
+    auto_cargo_chk_->setChecked(false);
+    auto_cargo_chk_->setStyleSheet("color: #94a3b8; font-size: 10px; margin-top: 4px;");
     connect(auto_cargo_chk_, &QCheckBox::toggled, this, [this](bool checked) {
         auto_cargo_enabled_ = checked;
         if (cargo_cmd_pub_) {
@@ -477,7 +540,7 @@ void AGVMissionControlWindow::initUi()
             msg.data = checked ? "AUTO_ON" : "AUTO_OFF";
             cargo_cmd_pub_->publish(msg);
         }
-        logEvent(checked ? "Fully Autonomous Cargo Mode ENABLED." : "Fully Autonomous Cargo Mode DISABLED.");
+        logEvent(checked ? "WARNING: Unconfirmed Auto-Cargo Mode ENABLED (Demo Only)." : "Semi-Automatic Mode Active (Operator Confirmation Enforced).");
     });
     cargo_l->addWidget(auto_cargo_chk_);
 
@@ -1016,6 +1079,36 @@ void AGVMissionControlWindow::onLowerLiftClicked()
         msg.data = "UNLOAD";
         cargo_cmd_pub_->publish(msg);
         logEvent("Manual Command: Lowering Electric Lift (Releasing Cargo to Floor)...");
+    }
+}
+
+void AGVMissionControlWindow::onConfirmLiftClicked()
+{
+    if (cargo_cmd_pub_) {
+        std_msgs::msg::String msg;
+        msg.data = "CONFIRM_LIFT";
+        cargo_cmd_pub_->publish(msg);
+        logEvent("Operator Authorization: CONFIRM LIFT executed. Actuating lift deck to 80 mm.");
+    }
+}
+
+void AGVMissionControlWindow::onConfirmDropClicked()
+{
+    if (cargo_cmd_pub_) {
+        std_msgs::msg::String msg;
+        msg.data = "CONFIRM_DROP";
+        cargo_cmd_pub_->publish(msg);
+        logEvent("Operator Authorization: CONFIRM DROP executed. Lowering lift deck to 0 mm.");
+    }
+}
+
+void AGVMissionControlWindow::onResetFaultClicked()
+{
+    if (cargo_cmd_pub_) {
+        std_msgs::msg::String msg;
+        msg.data = "RESET_FAULT";
+        cargo_cmd_pub_->publish(msg);
+        logEvent("Operator Command: Resetting Cargo Supervisor Fault State.");
     }
 }
 

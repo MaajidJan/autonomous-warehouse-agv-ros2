@@ -71,3 +71,45 @@
 
 ---
 
+
+## Phase C: Semi-Automatic Operator-Confirmed Loading/Unloading System - STATUS: PASS
+- **C1 Design Choice & Rationale:**
+  - Implemented low-profile electric scissor lift deck ($80\text{ mm}$ stroke) driving underneath standard 4-legged pallet carrier stands.
+  - Semi-automatic paradigm enforced: autonomous visual servoing & alignment, but strictly requires explicit operator confirmation before each lift and drop operation (`WAIT_OPERATOR_CONFIRM_LIFT`, `WAIT_OPERATOR_CONFIRM_DROP`). Never lifts or drops unilaterally.
+- **C2 Real-Hardware Technologies Documented:**
+  - Lift Actuator: 24V electric linear lead-screw jack with brake, self-locking acme thread.
+  - Position Sensing: Dual microswitch limit switches (top/bottom) hard-wired to cut motor power independently of software, plus motor hall encoder.
+  - Weighing & CoG: 4-corner strain-gauge shear beam load cells with 24-bit ADC (ADS1256/HX711) for gross mass and center-of-gravity offset computation.
+  - Carrier Detection: Under-carrier downward-facing ArUco fiducials + dual optical proximity switches.
+- **C3 State Machine Implementation (`agv_cargo_node.py`):**
+  - Full FSM lifecycle: `IDLE` -> `APPROACH` -> `ALIGN` -> `WAIT_OPERATOR_CONFIRM_LIFT` -> `LIFTING` -> `VERIFY_LOAD` -> `LOADED` -> `TRANSPORT` -> `ARRIVE` -> `WAIT_OPERATOR_CONFIRM_DROP` -> `LOWERING` -> `VERIFY_EMPTY` -> `RETREAT` -> `IDLE`.
+  - Comprehensive safety interlocks & `FAULT` transition on:
+    - Overload (> 250 kg)
+    - Off-center payload (CoG offset > 50 mm)
+    - Actuator stroke timeout (> 4.0s stall detection)
+    - Carrier visual fiducial loss (> 300 ms)
+    - Velocity command issued during lift motion (`DRIVE_INTERLOCK_VIOLATION`)
+    - E-Stop assertion
+  - Every state transition logged with nanosecond timestamp and textual reason.
+- **C4 ROS 2 Interfaces (Package `agv_msgs`):**
+  - Action Server: `/agv/load_unload` (`agv_msgs/action/LoadUnload`) with feedback (state, lift_height_mm, load_kg, alignment_error_m) and result (success, fault_code, message).
+  - Latched State Topic: `/lift/state` (`agv_msgs/msg/LiftState`: height_m, upper_limit, lower_limit, moving).
+  - Payload State Topic: `/payload/state` (`agv_msgs/msg/PayloadState`: mass_kg, cog_offset_x, cog_offset_y, carrier_id).
+  - Operator Confirmation Service: `/operator/confirm` (`std_srvs/srv/Trigger` - discrete service request, preventing spurious topic triggers).
+  - Dynamic Footprint: `/footprint` (`geometry_msgs/msg/PolygonStamped`):
+    - Unloaded AGV: $0.84\text{ m} \times 0.64\text{ m}$ ($[\pm 0.42, \pm 0.32]$).
+    - Loaded Carrier: $1.05\text{ m} \times 0.85\text{ m}$ ($[\pm 0.525, \pm 0.425]$).
+- **C5 Gazebo Carrier Physics & Simulated Load Cells:**
+  - Actuated deck prismatic joint (`lift_joint`, $0$ to $0.08\text{ m}$ travel) with $\mu_1=\mu_2 = 1.5$.
+  - Jitter-free model synchronization via `SetModelState`.
+  - Simulated 4-load-cell bridge with Gaussian noise distribution ($\sigma = 0.05\text{ kg}$).
+- **C6 Mission Control (Qt5 GUI) Integration (`agv_mission_control`):**
+  - Added dedicated operator confirmation buttons: "CONFIRM LIFT" and "CONFIRM DROP". Buttons dynamically enable only in respective `WAIT_OPERATOR_CONFIRM_*` states.
+  - Real-time display for lift height gauge, payload mass, alignment error, and prominent red FAULT banner with RESET button.
+  - Autonomous unconfirmed auto-cargo mode disabled by default and labeled as simulation demo only.
+- **C7 Verification & Evidence:**
+  - Automated test runner: `scripts/run_phase_c_test.sh` and `scripts/verify_phase_c.py`.
+  - All 5 test phases passed (baseline unloaded state, operator-confirmed lift, load cell calibration spectrum, fault injection suite, operator-confirmed drop & retreat).
+  - Real evidence logged to `reports/evidence/c_lift_cycles.txt`.
+
+---

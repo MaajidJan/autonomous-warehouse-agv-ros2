@@ -1,0 +1,14 @@
+# Goal
+string station_id
+string mode      # "LOAD" or "UNLOAD"
+---
+# Result
+bool success
+string fault_code
+string message
+---
+# Feedback
+string state
+float32 lift_height_mm
+float32 load_kg
+float32 alignment_error_m

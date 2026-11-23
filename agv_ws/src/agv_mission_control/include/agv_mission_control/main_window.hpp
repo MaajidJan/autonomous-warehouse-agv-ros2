@@ -57,6 +57,9 @@ private slots:
     void triggerSlipFault();
     void onRaiseLiftClicked();
     void onLowerLiftClicked();
+    void onConfirmLiftClicked();
+    void onConfirmDropClicked();
+    void onResetFaultClicked();
     void onAutoCargoMissionClicked();
 
 private:
@@ -120,11 +123,11 @@ private:
     double max_angular_vel_{0.80};
 
     // Cargo & Lift System State
-    QString cargo_status_{"EMPTY"};
+    QString cargo_status_{"IDLE"};
     float cargo_mass_{0.0f};
     float lift_height_{0.0f};
     bool auto_cargo_mission_active_{false};
-    bool auto_cargo_enabled_{true};
+    bool auto_cargo_enabled_{false};
     int auto_cargo_step_{0};
 
     // UI Widgets
@@ -145,10 +148,15 @@ private:
     QLabel *cargo_badge_{nullptr};
     QLabel *cargo_mass_lbl_{nullptr};
     QLabel *lift_height_lbl_{nullptr};
+    QLabel *align_err_lbl_{nullptr};
+    QLabel *fault_banner_lbl_{nullptr};
     QProgressBar *lift_progress_bar_{nullptr};
     QCheckBox *auto_cargo_chk_{nullptr};
     QPushButton *raise_lift_btn_{nullptr};
     QPushButton *lower_lift_btn_{nullptr};
+    QPushButton *confirm_lift_btn_{nullptr};
+    QPushButton *confirm_drop_btn_{nullptr};
+    QPushButton *reset_fault_btn_{nullptr};
     QPushButton *auto_cargo_mission_btn_{nullptr};
 
     QLineEdit *custom_x_edit_{nullptr};
