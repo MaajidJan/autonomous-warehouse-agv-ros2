@@ -11,6 +11,19 @@
   - Action path: Gazebo Classic 11 bridge conventions apply (gazebo_ros plugins serve as the ROS 2 interface without standalone `ros_gz_bridge`).
 - Git Repository: Initialized at root `D:\AGV`.
 
+## Phase B: Errata & Technical Audit Fixes (B1 to B11) - STATUS: PASS
+- **B1 (Viva Q1 Answer):** Fixed claim that wheel slip "only affects estimate for 20ms". Clarified that velocity integration in the filter accumulates slip into pose drift, bounded strictly by AMCL global `map->odom` updates and IMU gyro yaw constraint.
+- **B2 (EKF Configuration):** Updated `agv_navigation/config/ekf.yaml`. Fuses wheel encoder $v_x, v_{yaw}$ only ($v_y$ removed for non-holonomic mobile base). Fuses IMU gyro $v_{yaw}$ only ($a_x$ removed due to caster floor impact noise; magnetometer absolute yaw omitted due to indoor steel rack distortion). Justified every boolean state.
+- **B3 (MPPI Controller Specifications):** Reconciled across all documentation and configs. Nav2 MPPI controller runs at `controller_frequency: 20.0 Hz` with 400 rollouts over a 45-step ($2.25\text{ s}$) horizon (`model_dt: 0.05 s`).
+- **B4 (Smac Planner Clarification):** Replaced false claim that Smac 2D is Hybrid-A*/Dubins. Clarified that `SmacPlanner2D` is 2D grid $A^*$ (8-connected) over the costmap, while `SmacPlannerHybrid` provides Hybrid-A*.
+- **B5 (ISO 3691-4 Safety Standard Claims):** Corrected fixed 2.0m claim. Noted that ISO 3691-4 specifies performance-based stopping distances; YOLO is an advisory semantic convenience layer; actual safety is provided by certified safety LiDAR protective fields wired to motor contactors.
+- **B6 ("Zero Re-Engineering" Overclaim):** Softened claim to "Architecture and topic interfaces are preserved for physical hardware deployment", documenting real-world requirements (ros2_control hardware interface, micro-ROS bridge, extrinsic calibration, covariance retuning).
+- **B7 (Python GUI/GIL & E-Stop Claims):** Removed unmeasured timing claims. Clarified that Category 0 Emergency Stop is a physical hardware circuit cutting motor power, while the GUI provides software pause commands.
+- **B8 (System Memory Footprint):** Corrected unprofiled claims to "Estimated system memory footprint (2.5 to 3.5 GB RSS for full multi-node stack)".
+- **B9 (Sim Realism Node `sim_realism_node.py`):** Fixed wheel mismatch to affect odometry dead-reckoning feedback instead of commanding fictitious angular velocities. Deep copies messages before mutating. Corrected battery model to standard 8S LiFePO4 range ($20.0\text{ V}$ cutoff to $29.2\text{ V}$ full, $25.6\text{ V}$ nominal).
+- **B10 (YOLO + LiDAR Azimuth Fusion Node `yolo_lidar_fusion_node.py`):** Transformed LiDAR rays into optical camera frame using extrinsic translations ($0.11\text{ m}$ forward offset). Implemented Euclidean range clustering and bounding box angular extent overlap matching. Added monocular distance cross-check and sensor disparity flagging.
+- **B11 (Perception Speed Scale Integration):** Documented semantic speed scale architecture interfacing with `nav2_collision_monitor` and velocity smoother.
+
 ---
 
 ## Phase A: Assignment #02 Compliance Gates (Task 1 to 5) - STATUS: PASS
@@ -42,6 +55,19 @@
 - **Deliverables:**
   - Full Report Draft: `reports/ASSIGNMENT_02_REPORT.md`.
   - 3-5 Minute Video Script: `reports/VIDEO_DEMO_SCRIPT.md`.
+
+## Phase B: Errata & Technical Audit Fixes (B1 to B11) - STATUS: PASS
+- **B1 (Viva Q1 Answer):** Fixed claim that wheel slip "only affects estimate for 20ms". Clarified that velocity integration in the filter accumulates slip into pose drift, bounded strictly by AMCL global `map->odom` updates and IMU gyro yaw constraint.
+- **B2 (EKF Configuration):** Updated `agv_navigation/config/ekf.yaml`. Fuses wheel encoder $v_x, v_{yaw}$ only ($v_y$ removed for non-holonomic mobile base). Fuses IMU gyro $v_{yaw}$ only ($a_x$ removed due to caster floor impact noise; magnetometer absolute yaw omitted due to indoor steel rack distortion). Justified every boolean state.
+- **B3 (MPPI Controller Specifications):** Reconciled across all documentation and configs. Nav2 MPPI controller runs at `controller_frequency: 20.0 Hz` with 400 rollouts over a 45-step ($2.25\text{ s}$) horizon (`model_dt: 0.05 s`).
+- **B4 (Smac Planner Clarification):** Replaced false claim that Smac 2D is Hybrid-A*/Dubins. Clarified that `SmacPlanner2D` is 2D grid $A^*$ (8-connected) over the costmap, while `SmacPlannerHybrid` provides Hybrid-A*.
+- **B5 (ISO 3691-4 Safety Standard Claims):** Corrected fixed 2.0m claim. Noted that ISO 3691-4 specifies performance-based stopping distances; YOLO is an advisory semantic convenience layer; actual safety is provided by certified safety LiDAR protective fields wired to motor contactors.
+- **B6 ("Zero Re-Engineering" Overclaim):** Softened claim to "Architecture and topic interfaces are preserved for physical hardware deployment", documenting real-world requirements (ros2_control hardware interface, micro-ROS bridge, extrinsic calibration, covariance retuning).
+- **B7 (Python GUI/GIL & E-Stop Claims):** Removed unmeasured timing claims. Clarified that Category 0 Emergency Stop is a physical hardware circuit cutting motor power, while the GUI provides software pause commands.
+- **B8 (System Memory Footprint):** Corrected unprofiled claims to "Estimated system memory footprint (2.5 to 3.5 GB RSS for full multi-node stack)".
+- **B9 (Sim Realism Node `sim_realism_node.py`):** Fixed wheel mismatch to affect odometry dead-reckoning feedback instead of commanding fictitious angular velocities. Deep copies messages before mutating. Corrected battery model to standard 8S LiFePO4 range ($20.0\text{ V}$ cutoff to $29.2\text{ V}$ full, $25.6\text{ V}$ nominal).
+- **B10 (YOLO + LiDAR Azimuth Fusion Node `yolo_lidar_fusion_node.py`):** Transformed LiDAR rays into optical camera frame using extrinsic translations ($0.11\text{ m}$ forward offset). Implemented Euclidean range clustering and bounding box angular extent overlap matching. Added monocular distance cross-check and sensor disparity flagging.
+- **B11 (Perception Speed Scale Integration):** Documented semantic speed scale architecture interfacing with `nav2_collision_monitor` and velocity smoother.
 
 ---
 

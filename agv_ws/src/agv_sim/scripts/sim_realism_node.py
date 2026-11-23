@@ -221,10 +221,10 @@ class SimRealismNode(Node):
         self.actual_vx += alpha * (scaled_target_vx - self.actual_vx)
         self.actual_wz += alpha * (scaled_target_wz - self.actual_wz)
 
-        # Output to physical Gazebo actuator topic
+        # Output to physical Gazebo actuator topic (command directly reflects actuator response)
         realistic_cmd = Twist()
         realistic_cmd.linear.x = self.actual_vx
-        realistic_cmd.angular.z = self.actual_wz + (self.actual_vx * self.mismatch * 0.5)
+        realistic_cmd.angular.z = self.actual_wz
         self.cmd_pub.publish(realistic_cmd)
 
         # Electrical Current & Voltage Sag Model
@@ -237,8 +237,9 @@ class SimRealismNode(Node):
         i_inrush = 14.0 * accel
         total_current = i_compute + i_drive + i_inrush
 
-        self.soc = max(0.0, self.soc - (total_current * (self.dt / 3600.0)) / self.cap_ah)
-        self.ocv = 24.0 + (2.8 * self.soc)
+        # 8S LiFePO4: 20.0V cutoff (2.5V/cell), 25.6V nominal (3.2V/cell), 29.2V full (3.65V/cell)
+        self.soc = max(0.0, min(1.0, self.soc - (total_current * (self.dt / 3600.0)) / self.cap_ah))
+        self.ocv = 20.0 + (9.2 * self.soc)
         v_terminal = self.ocv - (total_current * self.r_int)
 
         bat_msg = BatteryState()
@@ -251,7 +252,13 @@ class SimRealismNode(Node):
         self.bat_pub.publish(bat_msg)
 
     def odom_cb(self, msg: Odometry):
+        # Explicit deep copy to never mutate incoming message in-place
         noisy_odom = copy.deepcopy(msg)
+
+        # Physical wheel radius mismatch affects odometry dead reckoning integration:
+        # delta_wz = (vx / track) * (delta_r / r_nom)
+        if self.mismatch != 0.0:
+            noisy_odom.twist.twist.angular.z += (noisy_odom.twist.twist.linear.x / 0.52) * self.mismatch
 
         if self.slip_ticks_remaining > 0:
             self.slip_ticks_remaining -= 1

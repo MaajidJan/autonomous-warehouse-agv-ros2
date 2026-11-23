@@ -103,26 +103,81 @@ class YoloLidarFusionNode(Node):
     def scan_cb(self, msg: LaserScan):
         self.latest_scan = msg
 
-    def get_lidar_distance_in_azimuth(self, angle_min_rad: float, angle_max_rad: float) -> float:
-        """Extracts minimum valid LiDAR distance inside the bounding box angular cone."""
+    def get_lidar_distance_in_azimuth(self, angle_min_rad: float, angle_max_rad: float) -> tuple:
+        """
+        Extracts clustered LiDAR distance transformed into the optical camera frame.
+        Accounts for camera-to-LiDAR extrinsic offset (LiDAR x=0.28m, Camera x=0.39m).
+        Performs range clustering and selects the cluster best matching the bounding box angular extent.
+        Returns: (cluster_distance, cluster_points_count)
+        """
         if self.latest_scan is None:
-            return 99.9
+            return 99.9, 0
 
         scan = self.latest_scan
-        valid_ranges = []
+        # Extrinsics in base_link coordinates:
+        x_lidar_base = 0.28
+        x_cam_base = 0.39
+        dx = x_cam_base - x_lidar_base  # 0.11 m
+
+        transformed_points = []
         for i, r in enumerate(scan.ranges):
             if not (math.isfinite(r) and scan.range_min < r < scan.range_max):
                 continue
-            ray_angle = scan.angle_min + i * scan.angle_increment
-            # Normalize ray_angle to [-pi, pi]
-            ray_angle = math.atan2(math.sin(ray_angle), math.cos(ray_angle))
-            if angle_min_rad <= ray_angle <= angle_max_rad:
-                valid_ranges.append(r)
+            theta_l = scan.angle_min + i * scan.angle_increment
+            # Forward projection into base_link:
+            x_b = x_lidar_base + r * math.cos(theta_l)
+            y_b = r * math.sin(theta_l)
 
-        if not valid_ranges:
-            return 99.9
-        # Use 10th percentile to reject single stray dust hits while capturing true human leg/body surface
-        return float(np.percentile(valid_ranges, 10))
+            # Transform into camera frame:
+            x_c = x_b - x_cam_base
+            y_c = y_b
+            if x_c <= 0.05:  # Behind or at camera plane
+                continue
+
+            phi_c = -math.atan2(y_c, x_c)  # Camera optical azimuth
+            d_c = math.sqrt(x_c * x_c + y_c * y_c)
+
+            # Collect points inside or immediately adjacent to bounding cone
+            if (angle_min_rad - 0.05) <= phi_c <= (angle_max_rad + 0.05):
+                transformed_points.append((phi_c, d_c))
+
+        if not transformed_points:
+            return 99.9, 0
+
+        # Sort points by azimuth
+        transformed_points.sort(key=lambda p: p[0])
+
+        # Cluster points based on Euclidean/range jump threshold (0.35 m)
+        clusters = []
+        cur_cluster = [transformed_points[0]]
+        for pt in transformed_points[1:]:
+            prev_pt = cur_cluster[-1]
+            if abs(pt[1] - prev_pt[1]) < 0.35:
+                cur_cluster.append(pt)
+            else:
+                clusters.append(cur_cluster)
+                cur_cluster = [pt]
+        if cur_cluster:
+            clusters.append(cur_cluster)
+
+        # Score clusters based on angular coverage overlap with [angle_min_rad, angle_max_rad]
+        best_cluster = None
+        best_overlap = -1.0
+        for cl in clusters:
+            cl_min_phi = min(p[0] for p in cl)
+            cl_max_phi = max(p[0] for p in cl)
+            overlap = max(0.0, min(angle_max_rad, cl_max_phi) - max(angle_min_rad, cl_min_phi))
+            if overlap > best_overlap:
+                best_overlap = overlap
+                best_cluster = cl
+
+        if best_cluster is not None and best_overlap > 0.01:
+            median_dist = float(np.median([p[1] for p in best_cluster]))
+            return median_dist, len(best_cluster)
+
+        # Fallback to overall 10th percentile if no distinct cluster dominated
+        all_dists = [p[1] for p in transformed_points]
+        return float(np.percentile(all_dists, 10)), len(transformed_points)
 
     def image_cb(self, msg: Image):
         try:
@@ -149,12 +204,37 @@ class YoloLidarFusionNode(Node):
                     a_min = min(theta_left, theta_right)
                     a_max = max(theta_left, theta_right)
 
-                    # True physical distance from laser ray fusion
-                    true_dist = self.get_lidar_distance_in_azimuth(a_min, a_max)
-                    min_obstacle_dist = min(min_obstacle_dist, true_dist)
+                    # True physical distance from extrinsic-compensated clustered LiDAR returns
+                    true_dist, pt_count = self.get_lidar_distance_in_azimuth(a_min, a_max)
 
+                    # Monocular geometric distance estimation as cross-check:
+                    # Assumes average human height ~ 1.70 m or vehicle ~ 1.50 m
+                    box_h = max(1.0, y2 - y1)
+                    obj_nominal_h = 1.70 if cls_id == 0 else 1.50
+                    mono_dist = (self.fx * obj_nominal_h) / box_h
+
+                    # Disagreement check between LiDAR and Monocular camera (F4 / B10)
+                    disagreement = False
+                    if true_dist < 20.0 and abs(true_dist - mono_dist) > 1.5:
+                        disagreement = True
+
+                    # Sensor consistency anomaly logging (Directive D5)
                     cls_name = "Person" if cls_id == 0 else "Vehicle"
-                    detections.append((int(x1), int(y1), int(x2), int(y2), cls_name, conf, true_dist))
+                    if cls_id == 0:
+                        if pt_count == 0 and true_dist > 50.0:
+                            self.get_logger().warn(
+                                f"[Anomaly D5] Camera detected Person ({conf:.2f}), but LiDAR returned NO points in azimuth [{a_min:.2f}, {a_max:.2f}]!"
+                            )
+                        elif pt_count > 0 and disagreement:
+                            self.get_logger().info(
+                                f"[Cross-Check D5] LiDAR ({true_dist:.2f}m) vs Monocular ({mono_dist:.2f}m) disparity > 1.5m on {cls_name}."
+                            )
+
+                    # Adopt LiDAR distance for safety braking if valid, otherwise conservative monocular
+                    fused_dist = true_dist if true_dist < 30.0 else mono_dist
+                    min_obstacle_dist = min(min_obstacle_dist, fused_dist)
+
+                    detections.append((int(x1), int(y1), int(x2), int(y2), cls_name, conf, true_dist, mono_dist, disagreement))
 
             self.cached_detections = detections
             self.cached_min_dist = min_obstacle_dist
@@ -163,11 +243,12 @@ class YoloLidarFusionNode(Node):
             min_obstacle_dist = self.cached_min_dist
 
         # Annotate video image
-        for (x1, y1, x2, y2, cls_name, conf, dist) in detections:
+        for (x1, y1, x2, y2, cls_name, conf, dist, mono_dist, flag_disagree) in detections:
             color = (0, 0, 255) if dist <= self.stop_dist else ((0, 165, 255) if dist <= self.slow_dist else (0, 255, 0))
             cv2.rectangle(cv_img, (x1, y1), (x2, y2), color, 2)
-            label = f"{cls_name} {conf:.2f} | Laser: {dist:.2f}m"
-            cv2.putText(cv_img, label, (x1, max(y1 - 10, 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
+            flag_str = " [!DISPARITY]" if flag_disagree else ""
+            label = f"{cls_name} {conf:.2f} | Lidar: {dist:.2f}m | Mono: {mono_dist:.2f}m{flag_str}"
+            cv2.putText(cv_img, label, (x1, max(y1 - 10, 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1)
 
         # Dynamic Speed Scaling & Safety Alert
         scale = Float32()

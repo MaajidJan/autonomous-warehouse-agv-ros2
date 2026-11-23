@@ -11,7 +11,7 @@
 ## Executive Summary & System Philosophy
 
 Traditional Automated Guided Vehicles (AGVs) relied on physical lines (magnetic tape, reflective strips, or inductive floor wires) and rigid mechanical docking funnels. Modern AGVs and Autonomous Mobile Robots (AMRs) operate **entirely line-free and dock without dedicated mechanical dockers** by combining:
-1. **Global Virtual Paths:** Kinematic paths generated over an occupancy grid using the Nav2 Smac Planner 2D (Hybrid-A* / Dubins path).
+1. **Global Virtual Paths:** Collision-free 2D paths generated over an occupancy grid using the Nav2 Smac Planner 2D (8-connected grid A* search without kinematic constraints; kinematic and dynamic constraints are enforced downstream by the MPPI controller).
 2. **Local Dynamic Trajectory Optimization:** Nav2 Model Predictive Path Integral (MPPI / MPC) controller that continuously optimizes wheel velocities across open spaces while respecting dynamic vehicle constraints and clearing obstacles.
 3. **Multi-Rate Sensor Fusion:** Extended Kalman Filter (`robot_localization`) fusing high-frequency wheel encoders and 9-DOF IMU to maintain clean odometry despite wheel slippage and uneven concrete.
 4. **Perception-Driven Safety & Semantic Costmaps:** Pre-trained edge AI (YOLOv8/v11) for real-time person/forklift detection feeding dynamic safety slow-down zones alongside 2D LiDAR costmaps.

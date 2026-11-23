@@ -389,23 +389,23 @@ Research supervisors and academic evaluators immediately spot generic, AI-genera
 
 ---
 
-### Q1: "In your `ekf.yaml`, why did you set `odom0_config` to `false` for $(X, Y)$ position and only fuse linear velocities $(\dot{x}, \dot{y})$, while fusing yaw rate $(\dot{\theta})$ from the IMU?"
-* **Trap to avoid:** Don't say *"Because it makes the robot more accurate."*
+### Q1: "In your `ekf.yaml`, why did you set `odom0_config` to `false` for $(X, Y)$ position and only fuse linear velocity $(\dot{x})$, while fusing yaw rate $(\dot{\theta})$ from the IMU?"
+* **Trap to avoid:** Don't say *"Because it makes the robot more accurate,"* and never claim *"wheel slip only affects the filter for 20 ms."*
 * **Real Engineering Answer:**
-  > "Wheel odometry position $(X, Y)$ is an unbounded integral of wheel encoder ticks. If one wheel slips on dust by just $2\text{ cm}$ at the start of a run, the integrated $(X, Y)$ position carries a permanent offset forever, and its error covariance grows monotonically. By fusing **only instantaneous linear velocity** $(v_x)$ from the wheel encoders and **angular velocity** $(\omega_z)$ from the MEMS gyroscope, a transient wheel slip only affects the state estimate for the $20\text{ ms}$ duration of the slip instead of permanently corrupting the pose. Absolute $(X, Y, \theta)$ correction is handled globally by AMCL on the `map -> odom` transform."
+  > "Wheel odometry position $(X, Y)$ is an unbounded integral of wheel encoder ticks. If one wheel slips on dust or oil, integrating raw encoder positions feeds a wrongly trusted dead-reckoned pose into the filter with artificially low covariance, permanently corrupting the state estimate. By fusing **instantaneous longitudinal velocity** $(v_x)$ from wheel encoders and **angular velocity** $(\omega_z)$ from the MEMS gyroscope, we allow the filter to set measurement noise covariances according to actual traction dynamics. Note that because velocity is integrated forward by the filter state transition equations, slip velocity still accumulates into pose drift; however, this drift is strictly bounded globally by AMCL particle filter corrections on the `map -> odom` transform and by the IMU gyro constraining heading error."
 
 ---
 
 ### Q2: "Why did you choose the MPPI (Model Predictive Path Integral) controller over standard DWA (Dynamic Window Approach) or Pure Pursuit?"
-* **Trap to avoid:** Don't say *"MPPI is newer and uses AI."*
+* **Trap to avoid:** Don't say *"MPPI is newer and uses AI."* Quote exact configuration values.
 * **Real Engineering Answer:**
-  > "Pure Pursuit is purely geometric—it ignores robot mass, acceleration limits, and dynamic obstacles, so it cuts corners and hits racks. DWA only samples constant velocities $(v, \omega)$ producing circular arcs, which causes jerky stop-and-turn behavior in tight warehouse aisles. MPPI samples **56 time-varying trajectory rollouts across a 40-step ($2.0\text{ second}$) horizon** at $20\text{ Hz}$, evaluating a multi-objective cost function (`PathAlignCritic`, `ObstaclesCritic`, `ConstraintCritic`) and computing an information-theoretic softmin weighted average. This lets our differential-drive AGV smoothly bend around sudden obstacles at full cruising speed without stopping."
+  > "Pure Pursuit is purely geometric—it ignores robot mass, acceleration limits, and dynamic obstacles, so it cuts corners and hits racks. DWA only samples constant velocities $(v, \omega)$ producing circular arcs, which causes jerky stop-and-turn behavior in tight warehouse aisles. Nav2 MPPI runs at `controller_frequency: 20.0 Hz` (50 ms control loop), evaluating a batch of 400 trajectory rollouts across a 45-step ($2.25\text{ second}$) horizon (`time_steps: 45`, `model_dt: 0.05 s`). It evaluates an objective cost manifold (`PathAlignCritic`, `ObstaclesCritic`, `ConstraintCritic`) and computes an information-theoretic softmin weighted average. This lets our differential-drive AGV smoothly bend around dynamic obstacles without stopping."
 
 ---
 
 ### Q3: "How does your AGV drive in a straight line down an open warehouse corridor when there is no magnetic tape or painted line on the floor?"
 * **Real Engineering Answer:**
-  > "It uses a two-layer control loop. First, the **Smac 2D Planner** runs an $A^*$ search over the global costmap (where the inflation layer creates a symmetric potential valley down the center of the aisle) and outputs a dense sequence of virtual $(x_i, y_i, \theta_i)$ waypoints spaced every $5\text{ cm}$. Second, every $50\text{ ms}$, the **MPPI controller** measures the robot's cross-track error $e_y$ and heading error $e_\theta$ relative to those virtual waypoints via the `odom -> base_footprint` TF transform, continuously adjusting left and right wheel speeds to keep cross-track deviation under $30\text{ mm}$."
+  > "It uses a two-layer control hierarchy. First, the **Smac Planner 2D** runs an 8-connected grid $A^*$ search over the global costmap (where the inflation layer creates a symmetric potential valley down the center of the aisle) and outputs a topological sequence of collision-free waypoints. Note that Smac 2D does not enforce kinematic curves (unlike Smac Hybrid-A*); for a differential-drive robot that can turn in place, 2D grid $A^*$ is computationally efficient and perfectly suited. Second, every $50\text{ ms}$ ($20\text{ Hz}$), the **MPPI controller** dynamically optimizes velocities to minimize cross-track error $e_y$ and heading error $e_\theta$ relative to those waypoints via the `odom -> base_footprint` TF transform, continuously tracking the corridor centerline."
 
 ---
 
@@ -435,16 +435,25 @@ Research supervisors and academic evaluators immediately spot generic, AI-genera
 
 ### Q8: "Why did you build the Mission Control interface in native C++17 and Qt5 instead of a Python Tkinter/PyQt script or a web browser dashboard?"
 * **Real Engineering Answer:**
-  > "Python GUIs suffer from the Global Interpreter Lock (GIL): when a high-density 360-point LiDAR scan and a $20\text{ m} \times 20\text{ m}$ occupancy grid update simultaneously at $50\text{ Hz}$, Python's garbage collector and GIL cause frame drops and input lag on the Emergency Stop button. A web dashboard (like `rosbridge_suite` over WebSockets) serializes binary ROS DDS messages into text JSON, adding network latency and browser memory leaks. Our native **C++17 Qt5 node** compiles directly against `rclcpp`, shares zero-copy memory pointers where possible, and renders the 2D radar via hardware-accelerated double-buffered `QPainter` at a deterministic $60\text{ FPS}$ with sub-millisecond E-Stop response."
+  > "A web dashboard (like `rosbridge_suite` over WebSockets) serializes binary ROS DDS messages into text JSON, adding network latency and serialization overhead. Python desktop GUIs can suffer from Global Interpreter Lock (GIL) contention when high-rate 2D LiDAR scans and costmaps trigger frequent garbage collection cycles. Our native **C++17 Qt5 node** links directly against `rclcpp`, shares in-process memory pointers where possible, and renders the 2D radar via double-buffered `QPainter` at 60 FPS. Note: The Emergency Stop function itself is an ISO 13850 Category 0 hardware safety circuit wired through physical contactors; the GUI acts as an operator supervisory interface that requests clean software pauses."
 
 ---
 
 ### Q9: "Why are you selecting an x86 Core i5 Mini PC (or Jetson Orin Nano) over a Raspberry Pi 4 or legacy Jetson Nano 4GB?"
 * **Real Engineering Answer:**
-  > "We profiled the actual memory and compute footprint of our 8-package stack: running `robot_localization` (50 Hz), `nav2_amcl`, dual `costmap_2d` layers with raytracing, `nav2_mppi_controller` (56 rollouts $\times$ 40 steps at 20 Hz), and YOLO inference consumes **$3.6\text{ GB to }4.2\text{ GB}$ of RAM** and requires heavy SIMD vectorization. The legacy 4GB Jetson Nano shares its 4GB RAM between the OS, GPU textures, and CPU, causing Linux Out-Of-Memory (OOM) swap thrashing, and is end-of-life on Ubuntu 18.04. A refurbished 6-core x86 Core i5 Mini PC with 16GB RAM costs half as much in Pakistan (~PKR 38,000), runs Ubuntu 22.04 and ROS 2 Humble natively without cross-compilation, and executes YOLO26n at 40+ FPS via Intel OpenVINO."
+  > "The estimated system memory footprint of our full stack—running Gazebo ODE physics, `robot_localization` (50 Hz), `nav2_amcl`, dual `costmap_2d` layers with raytracing, `nav2_mppi_controller` (400 rollouts at 20 Hz), and PyTorch YOLO inference—ranges from **$2.5\text{ GB to }3.5\text{ GB}$ of RAM**. The legacy 4GB Jetson Nano shares its 4GB unified RAM between the OS, GPU textures, and CPU buffers, resulting in severe memory pressure and swap thrashing, and is restricted to end-of-life JetPack/Ubuntu 18.04. A refurbished 6-core x86 Core i5 Mini PC with 16GB RAM provides ample headroom, runs Ubuntu 22.04 LTS and ROS 2 Humble natively without cross-compilation, and executes YOLO models efficiently via ONNX Runtime / OpenVINO."
 
 ---
 
 ### Q10: "How do you guarantee that your simulation results will actually transfer to the physical robot when you get funding?"
 * **Real Engineering Answer:**
-  > "First, our architecture uses strict **Hardware Abstraction**: 7 of our 8 packages (`agv_navigation`, `agv_perception`, `agv_docking`, `agv_mission_control`, etc.) communicate purely over standard ROS 2 topics (`/scan`, `/imu/data`, `/odom`, `/cmd_vel`). Second, instead of testing on an idealized simulator, we added a **Sim-to-Real Physics & Power Realism layer** (`sim_realism_node`) that injects a $65\text{ ms}$ motor rotor time constant, $1.2\%$ wheel diameter mismatch, stochastic oil-patch wheel slip bursts, and internal-resistance battery voltage sag. Because our EKF, MPPI controller, and ArUco docking loop already pass under these degraded physical conditions, moving to the physical chassis only requires swapping `gzserver` for the micro-ROS STM32 serial bridge and the Slamtec LiDAR driver."
+  > "Our architecture and topic interfaces are completely preserved across all software layers:
+  > * The Nav2 configuration, MPPI controller, costmap parameters, and recovery behavior trees remain identical.
+  > * The ArUco visual servoing docking action server remains identical.
+  > * The C++ Qt5 Mission Control station communicates over the exact same ROS 2 topic interfaces.
+  > 
+  > Real hardware deployment requires standard physical integration engineering:
+  > 1. Implementing a physical motor bridge via `ros2_control` (CANopen or Modbus-RTU hardware interface) or micro-ROS.
+  > 2. Connecting the vendor driver node for the physical LiDAR (e.g., `sick_scan_xd` or `sllidar_ros2`).
+  > 3. Calibrating real sensor extrinsics between camera and LiDAR coordinates.
+  > 4. Retuning EKF measurement covariances based on empirical wheel slip and surface noise."

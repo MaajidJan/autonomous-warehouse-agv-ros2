@@ -29,7 +29,7 @@ flowchart TB
 
     subgraph L3 ["Layer 3: Autonomous Navigation & Trajectory Generation"]
         GLOBAL["Nav2 Smac 2D Planner\n(Heuristic A* Search over Costmap)"]
-        LOCAL["Nav2 MPPI Controller\n(56 Stochastic Rollouts @ 50 ms Horizon)"]
+        LOCAL["Nav2 MPPI Controller\n(400 Rollouts @ 2.25s Horizon, 20 Hz)"]
         COSTMAP["Costmap 2D Stack\n(Static Layer + Voxel Raytrace + Inflation)"]
         RECOVERY["Behavior Tree Recovery Engine\n(Spin, BackUp, Costmap Clear)"]
     end
@@ -78,10 +78,13 @@ Only the **physical hardware transducers and motor actuators** are simulated:
 4. **Camera:** Instead of an Intel RealSense D435i or Basler dart camera sending USB3/GigE vision packets, Gazebo renders virtual frames and publishes `sensor_msgs/msg/Image`.
 
 > [!IMPORTANT]
-> **Zero Re-Engineering for Physical Hardware Deployment:**
-> To transfer this software onto a physical industrial AGV, **not a single line of navigation, EKF, perception, docking, or HMI code needs to change**. You only replace the Gazebo launch file with two physical hardware driver nodes:
-> 1. A LiDAR driver node (e.g., `sick_scan_xd` or `sllidar_ros2`).
-> 2. A motor controller hardware bridge node (e.g., `ros2_control` hardware interface with a CANopen or Modbus-RTU driver).
+> **Preserved Architecture & Interfaces for Physical Hardware Deployment:**
+> The software architecture, message schemas, and topic interfaces are preserved between simulation and physical hardware. Moving to a physical AMR requires:
+> 1. Implementing a vendor-specific physical motor controller interface using `ros2_control` (e.g., CANopen or Modbus-RTU) or a micro-ROS microcontroller bridge.
+> 2. Connecting a physical LiDAR driver node (e.g., `sick_scan_xd` or `sllidar_ros2`).
+> 3. Empirical extrinsic calibration between optical and LiDAR frames.
+> 4. Retuning EKF noise covariance matrices based on measured physical wheel slip and IMU vibration characteristics.
+> 5. Retuning MPPI dynamic acceleration limits to match physical motor thermal limits.
 
 ---
 
@@ -102,7 +105,7 @@ To ensure full transparency, every hardcoded parameter in the codebase is docume
 | **Station Coordinates** | Station 4 (Charging Bay) | $x = -6.8\text{ m}, y = 0.0\text{ m}, \text{yaw} = 180^\circ$ | Fixed physical charging contact pad. |
 | **Station Coordinates** | Home Staging Hub | $x = 0.0\text{ m}, y = 0.0\text{ m}, \text{yaw} = 0^\circ$ | Warehouse central staging area. |
 | **Docking Target** | ArUco Dictionary & Marker ID | `DICT_4X4_50`, Marker ID = `42`, Size = $0.20\text{ m}$ | Fixed physical optical target mounted above the charger. |
-| **Safety Thresholds** | Person Slowdown Distance | $Z < 2.0\text{ m}$ distance threshold | Industrial safety standard buffer zone (ISO 3691-4). |
+| **Safety Thresholds** | Person Slowdown Distance | $Z < 2.0\text{ m}$ distance threshold | Advisory convenience slowdown buffer. (ISO 3691-4 specifies functional safety performance requirements based on stopping distance and latency; YOLO is not safety-rated, real safety is enforced by a certified safety LiDAR wired to motor contactors). |
 | **Static Map** | Warehouse Layout Raster | $20\text{ m} \times 20\text{ m}$ grid at $0.05\text{ m/pixel}$ | Architectural building blueprint. |
 
 ### What is Dynamically Computed at Runtime (Autonomous Logic)
@@ -114,7 +117,7 @@ The robot is **not** following a pre-recorded path, magnetic tape, or hardcoded 
 3. **Global Path Finding (Smac Planner 2D):**
    When dispatched to a station or when an operator clicks the radar canvas, the planner runs a dynamic 2D $A^*$ graph search across the costmap grid, generating the optimal mathematical path avoiding all walls, columns, and pallets.
 4. **Local Trajectory Generation (MPPI Controller at 20 Hz):**
-   Every 50 ms, the MPPI controller samples 56 stochastic trajectory candidates into the future, scores them against the dynamic costmap, and synthesizes the optimal velocity command vector $(v_x, \omega_z)$. If an unexpected obstacle or human steps in front of the robot, the trajectory dynamically curves around them in real time.
+   Every 50 ms (at the configured 20.0 Hz `controller_frequency`), the MPPI controller samples 400 stochastic trajectory candidate rollouts across a 45-step ($2.25\text{ s}$) horizon, scores them against the dynamic costmap, and synthesizes the optimal velocity command vector $(v_x, \omega_z)$. If an unexpected obstacle or human steps in front of the robot, the trajectory dynamically curves around them in real time.
 5. **Costmap Dynamic Raytracing (Costmap2D):**
    LiDAR point clouds are raytraced in real time using Bresenham's algorithm. New physical objects dynamically raise grid cell costs; cleared areas dynamically decay back to zero cost.
 6. **Visual Servoing Feedback Control:**

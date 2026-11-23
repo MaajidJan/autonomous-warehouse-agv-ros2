@@ -18,20 +18,30 @@ ekf_filter_node:
     publish_tf: true
 
     # =========================================================================
-    # Sensor 1: Wheel Odometry (/odom)
+    # Sensor 1: Wheel Odometry (/odom_raw from Gazebo diff-drive plugin)
     # Configuration Matrix:
     # [x,    y,    z,
     #  roll, pitch, yaw,
     #  vx,   vy,   vz,
     #  vroll, vpitch, vyaw,
     #  ax,   ay,   az]
-    # NOTE: In industrial AGVs, we fuse velocities (vx, vy, vyaw) rather than
-    # raw positions (x, y) to prevent drift and wheel-slip error accumulation.
+    #
+    # Justification:
+    # - x, y, z: FALSE (fusing velocity instead of position avoids feeding wrongly
+    #   trusted dead-reckoned pose; drift is bounded by AMCL map->odom corrections).
+    # - roll, pitch, yaw: FALSE (orientation is integrated from vyaw).
+    # - vx: TRUE (longitudinal velocity measured from wheel encoders: r/2*(wR+wL)).
+    # - vy: FALSE (differential-drive AGV is strictly non-holonomic; lateral velocity
+    #   is kinematically zero. Setting true causes filter degeneracy or false updates).
+    # - vz: FALSE (planar 2D movement).
+    # - vroll, vpitch: FALSE (planar ground robot).
+    # - vyaw: TRUE (yaw velocity computed from wheel track: r/b*(wR-wL)).
+    # - ax, ay, az: FALSE (accelerations not measured by wheel encoders).
     # =========================================================================
-    odom0: /odom
+    odom0: /odom_raw
     odom0_config: [false, false, false,
                    false, false, false,
-                   true,  true,  false,
+                   true,  false, false,
                    false, false, true,
                    false, false, false]
     odom0_queue_size: 10
@@ -40,20 +50,31 @@ ekf_filter_node:
     odom0_relative: false
 
     # =========================================================================
-    # Sensor 2: 9-DOF IMU (/imu/data)
-    # Fuses rotational velocity (vyaw) and linear longitudinal acceleration (ax)
+    # Sensor 2: 9-DOF Industrial IMU (/imu/data)
+    # Configuration Matrix:
+    #
+    # Justification:
+    # - x, y, z: FALSE (IMU does not provide position).
+    # - roll, pitch, yaw: FALSE (absolute yaw from magnetometer is distorted by
+    #   warehouse steel racks and structural rebar; must never be fused indoors).
+    # - vx, vy, vz: FALSE (linear velocity not directly measured by IMU).
+    # - vroll, vpitch: FALSE (planar motion filter; 2D mode ignores roll/pitch).
+    # - vyaw: TRUE (angular rate from Z-axis MEMS gyroscope; compensates for wheel
+    #   slip during turns and rapid yaw changes).
+    # - ax, ay, az: FALSE (linear accelerations are dominated by structural chassis
+    #   vibration and caster floor impact; omitted to prevent velocity integration drift).
     # =========================================================================
     imu0: /imu/data
     imu0_config: [false, false, false,
                   false, false, false,
                   false, false, false,
                   false, false, true,
-                  true,  false, false]
+                  false, false, false]
     imu0_queue_size: 20
     imu0_nodelay: true
     imu0_differential: false
-    imu0_relative: true
-    imu0_remove_gravitational_acceleration: true
+    imu0_relative: false
+    imu0_remove_gravitational_acceleration: false
 
     # Process Noise Covariance (Q) Matrix Tuning for Differential AGVs
     process_noise_covariance: [
