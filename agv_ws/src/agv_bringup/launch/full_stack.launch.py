@@ -44,7 +44,7 @@ def generate_launch_description():
             'use_sim_time': use_sim_time,
             'gui': gui,
             'publish_odom_tf': 'false',
-            'cmd_vel_topic': 'cmd_vel_actuator',
+            'cmd_vel_topic': 'cmd_vel',
             'odom_topic': 'odom_raw',
             'use_static_map_odom': 'false',
             'use_realism': 'false'
