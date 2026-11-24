@@ -43,6 +43,9 @@ $perceptionArg = if ($noYolo) { "false" } else { "true" }
 $rvizArg       = if ($rviz) { "true" } else { "false" }
 $cmdPrefix     = if ($headless) { "xvfb-run -a " } else { "export XDG_RUNTIME_DIR=/tmp/runtime-agv ; mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv ; export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; " }
 
+Write-Host "[BUILD] Ensuring workspace packages are up to date..." -ForegroundColor Cyan
+docker exec agv_dev_container bash -c "source /opt/ros/humble/setup.bash ; cd /home/agv/agv_ws ; colcon build --symlink-install --packages-select agv_description agv_sim agv_docking agv_perception agv_mission_control agv_bringup" | Out-Null
+
 Write-Host "[LAUNCH] full_stack.launch.py  gui:=$guiArg  native_app:=$nativeArg  perception:=$perceptionArg  rviz:=$rvizArg" -ForegroundColor Cyan
 
 docker exec -i agv_dev_container bash -c `
