@@ -1,8 +1,0 @@
-/clock
-/joint_states
-/parameter_events
-/performance_metrics
-/robot_description
-/rosout
-/tf
-/tf_static

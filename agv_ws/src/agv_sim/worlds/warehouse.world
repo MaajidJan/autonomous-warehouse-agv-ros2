@@ -371,21 +371,21 @@
             <diffuse>0.05 0.05 0.05 1</diffuse>
           </material>
         </visual>
-        <!-- 4 Corner Legs (Span: +/-0.52m x +/-0.44m => 100mm clearance around 0.80x0.60m AGV chassis; collision z=0.00m..0.32m below LiDAR plane) -->
-        <visual name="leg_fl"><pose>0.52 0.44 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_fl_col"><pose>0.52 0.44 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_fr"><pose>0.52 -0.44 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_fr_col"><pose>0.52 -0.44 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_rl"><pose>-0.52 0.44 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_rl_col"><pose>-0.52 0.44 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_rr"><pose>-0.52 -0.44 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_rr_col"><pose>-0.52 -0.44 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <!-- 4 Corner Legs (Span: +/-0.55m x +/-0.55m => 0.53m inner radius > 0.50m AGV diagonal corner radius so AGV can enter and rotate 360 deg freely underneath!) -->
+        <visual name="leg_fl"><pose>0.55 0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_fl_col"><pose>0.55 0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_fr"><pose>0.55 -0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_fr_col"><pose>0.55 -0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_rl"><pose>-0.55 0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_rl_col"><pose>-0.55 0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_rr"><pose>-0.55 -0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_rr_col"><pose>-0.55 -0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
       </link>
     </model>
 
-    <!-- ==================== Warehouse Cargo Pod 2 (Station 3: Packaging & Drop) ==================== -->
+    <!-- ==================== Warehouse Cargo Pod 2 (Staged at Northwest Storage Zone (-4.0, 6.5) so Station 3 (-4.0, -6.5) Drop Pad is open for Pick-and-Place delivery) ==================== -->
     <model name="cargo_pod_station_3">
-      <pose>-4.0 -6.5 0.0 0 0 3.14159</pose>
+      <pose>-4.0 6.5 0.0 0 0 0</pose>
       <link name="pod_link">
         <inertial>
           <pose>0 0 0.35 0 0 0</pose>
@@ -441,14 +441,14 @@
             <diffuse>0.05 0.05 0.05 1</diffuse>
           </material>
         </visual>
-        <visual name="leg_fl"><pose>0.46 0.46 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_fl_col"><pose>0.46 0.46 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_fr"><pose>0.46 -0.46 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_fr_col"><pose>0.46 -0.46 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_rl"><pose>-0.46 0.46 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_rl_col"><pose>-0.46 0.46 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
-        <visual name="leg_rr"><pose>-0.46 -0.46 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
-        <collision name="leg_rr_col"><pose>-0.46 -0.46 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_fl"><pose>0.55 0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_fl_col"><pose>0.55 0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_fr"><pose>0.55 -0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_fr_col"><pose>0.55 -0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_rl"><pose>-0.55 0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_rl_col"><pose>-0.55 0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
+        <visual name="leg_rr"><pose>-0.55 -0.55 0.23 0 0 0</pose><geometry><box><size>0.04 0.04 0.46</size></box></geometry><material><ambient>0.2 0.2 0.2 1</ambient></material></visual>
+        <collision name="leg_rr_col"><pose>-0.55 -0.55 0.16 0 0 0</pose><geometry><box><size>0.04 0.04 0.32</size></box></geometry></collision>
       </link>
     </model>
 

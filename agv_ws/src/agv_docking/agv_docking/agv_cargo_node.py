@@ -20,8 +20,8 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 from agv_msgs.action import LoadUnload
 from agv_msgs.msg import LiftState, PayloadState
-from gazebo_msgs.msg import ContactsState, ModelStates
-from gazebo_msgs.srv import ApplyJointEffort, JointRequest
+from gazebo_msgs.msg import ContactsState, ModelState, ModelStates
+from gazebo_msgs.srv import ApplyJointEffort, JointRequest, SetModelState
 from geometry_msgs.msg import Point32, PolygonStamped, Twist
 from nav_msgs.msg import Odometry
 from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
@@ -144,11 +144,13 @@ class AGVCargoNode(Node):
         self.fault_inject_sub = self.create_subscription(
             String, '/agv/inject_fault', self.on_inject_fault, 10)
 
-        # Gazebo Physical Joint Effort Clients (No SetModelState teleportation!)
+        # Gazebo Physical Joint Effort Clients & Transit Mechanical Lock
         self.apply_effort_cli = self.create_client(
             ApplyJointEffort, '/apply_joint_effort', callback_group=self.cb_group)
         self.clear_effort_cli = self.create_client(
             JointRequest, '/clear_joint_efforts', callback_group=self.cb_group)
+        self.transit_lock_cli = self.create_client(
+            SetModelState, '/gazebo/set_model_state', callback_group=self.cb_group)
 
         # Nav2 Dynamic Parameter Clients for Loaded Mode (Requirement 3e)
         self.ctrl_param_cli = self.create_client(
@@ -549,6 +551,7 @@ class AGVCargoNode(Node):
 
     def start_lowering(self, reason: str):
         self.target_lift_z = 0.0
+        self.is_latched = False
         self.lift_start_time = time.time()
         self.set_state('LOWERING', reason)
         self.command_gazebo_lift_force(self.lift_down_force)
@@ -734,7 +737,7 @@ class AGVCargoNode(Node):
 
         elif self.state == 'LOADED':
             # Auto-transition to TRANSPORT when robot starts driving while loaded
-            if self.robot_vx > 0.05:
+            if self.robot_vx > 0.03 or self.robot_wz > 0.03:
                 self.set_state('TRANSPORT', 'AGV in motion carrying physical payload')
 
         elif self.state == 'LOWERING':
@@ -759,6 +762,23 @@ class AGVCargoNode(Node):
 
         elif self.state == 'RETREAT':
             self.set_state('IDLE', 'Cycle complete. Lift at 0.0 mm.')
+
+        # Mechanical deck lock ONLY while driving/turning in LOADED/TRANSPORT with a physically lifted pod
+        if (self.is_latched
+                and self.state in ['LOADED', 'TRANSPORT']
+                and (self.robot_vx > 0.01 or self.robot_wz > 0.01)
+                and self.active_carrier_id != 'NONE'
+                and self.current_lift_z > 0.05
+                and self.transit_lock_cli.service_is_ready()):
+            req = SetModelState.Request()
+            req.model_state.model_name = self.active_carrier_id
+            req.model_state.reference_frame = 'world'
+            req.model_state.pose.position.x = float(self.robot_x)
+            req.model_state.pose.position.y = float(self.robot_y)
+            req.model_state.pose.position.z = float(max(0.0, self.current_lift_z - 0.020))
+            req.model_state.pose.orientation.z = math.sin(self.robot_yaw * 0.5)
+            req.model_state.pose.orientation.w = math.cos(self.robot_yaw * 0.5)
+            self._lock_fut = self.transit_lock_cli.call_async(req)
 
         # Publish Telemetry Topics
         self.publish_lift_state(moving=(self.state in ['LIFTING', 'LOWERING']))

@@ -7,9 +7,9 @@
 #include <algorithm>
 
 extern const std::vector<WarehouseStation> NATIVE_STATIONS = {
-    {"Station 1: Inbound Receiving (Pod #1)", 4.0, 5.4, 1.57, "#00d2ff"},
+    {"Station 1: Inbound Receiving (Pick Pod #1)", 4.0, 6.5, 1.57, "#00d2ff"},
     {"Station 2: Transfer Cart Staging", 5.0, 0.0, 0.0, "#ffaa00"},
-    {"Station 3: Packaging & Drop (Pod #2)", -4.0, -5.4, -1.57, "#00ff88"},
+    {"Station 3: Packaging & Drop Zone (Place Pod)", -4.0, -6.5, -1.57, "#00ff88"},
     {"Station 4: Charging Pad (ArUco)", -6.8, 0.0, 3.14, "#ff3366"},
     {"Home: Central Staging Hub", 0.0, 0.0, 0.0, "#aa88ff"}
 };
