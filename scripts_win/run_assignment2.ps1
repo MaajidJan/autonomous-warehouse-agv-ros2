@@ -40,10 +40,10 @@ Write-Host "[OK] Container status: $status" -ForegroundColor Green
 # --- 4. Build launch args ---
 $guiArg  = if ($gui)  { "true" } else { "false" }
 $rvizArg = if ($rviz) { "true" } else { "false" }
-$cmdPrefix = if ($gui) { "" } else { "xvfb-run -a " }
+$cmdPrefix = if ($gui -or $rviz) { "export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; " } else { "xvfb-run -a " }
 
 Write-Host "[LAUNCH] assignment2.launch.py  gui:=$guiArg  rviz:=$rvizArg" -ForegroundColor Cyan
 
-# --- 5. Launch inside container (-i forwards stdin safely without requiring a TTY) ---
+# --- 5. Launch inside container ---
 docker exec -i agv_dev_container bash -c `
   "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; $cmdPrefix ros2 launch agv_bringup assignment2.launch.py gui:=$guiArg rviz:=$rvizArg"

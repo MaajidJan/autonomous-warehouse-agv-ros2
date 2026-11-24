@@ -41,7 +41,7 @@ $guiArg        = if ($headless) { "false" } else { "true" }
 $nativeArg     = if ($headless -or $noApp) { "false" } else { "true" }
 $perceptionArg = if ($noYolo) { "false" } else { "true" }
 $rvizArg       = if ($rviz) { "true" } else { "false" }
-$cmdPrefix     = if ($headless) { "xvfb-run -a " } else { "" }
+$cmdPrefix     = if ($headless) { "xvfb-run -a " } else { "export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; " }
 
 Write-Host "[LAUNCH] full_stack.launch.py  gui:=$guiArg  native_app:=$nativeArg  perception:=$perceptionArg  rviz:=$rvizArg" -ForegroundColor Cyan
 
