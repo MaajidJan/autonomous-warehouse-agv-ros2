@@ -105,19 +105,10 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
             if (has_last_pose_) {
                 double dist = std::hypot(px - last_x_, py - last_y_);
                 total_distance_ += dist;
-                battery_pct_ = std::max(5.0, battery_pct_ - (dist * 0.05));
             }
             last_x_ = px;
             last_y_ = py;
             has_last_pose_ = true;
-
-            // Charging Dock at Station 4 (X=-6.8, Y=0.0 in map frame)
-            if (std::hypot(robot_x_ - (-6.8), robot_y_ - 0.0) < 0.8) {
-                battery_pct_ = std::min(100.0, battery_pct_ + 0.15);
-                is_charging_ = true;
-            } else {
-                is_charging_ = false;
-            }
         });
 
     scan_sub_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
@@ -165,19 +156,10 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
         }
     };
 
-    image_sub_ = node_->create_subscription<sensor_msgs::msg::Image>(
-        "/perception/annotated_image", 10,
-        [this, display_image](const sensor_msgs::msg::Image::SharedPtr msg) {
-            has_perception_frame_ = true;
-            display_image(msg);
-        });
-
     raw_image_sub_ = node_->create_subscription<sensor_msgs::msg::Image>(
         "/camera/image_raw", 10,
         [this, display_image](const sensor_msgs::msg::Image::SharedPtr msg) {
-            if (!has_perception_frame_) {
-                display_image(msg);
-            }
+            display_image(msg);
         });
 
     alert_sub_ = node_->create_subscription<std_msgs::msg::Bool>(
@@ -391,7 +373,7 @@ void AGVMissionControlWindow::initUi()
     h_layout->addWidget(state_badge_);
     h_layout->addSpacing(15);
 
-    battery_label_ = new QLabel("🔋 Battery: 98%");
+    battery_label_ = new QLabel("🔋 Battery: n/a (not simulated)");
     battery_label_->setStyleSheet("font-weight: bold; font-size: 12px; color: #f0f6fc;");
     h_layout->addWidget(battery_label_);
 
@@ -588,13 +570,13 @@ void AGVMissionControlWindow::initUi()
     auto col3_layout = new QVBoxLayout(col3);
     col3_layout->setContentsMargins(4, 0, 0, 0);
 
-    auto vision_box = new QGroupBox("LIVE AI VISION & YOLO DETECTION STREAM");
+    auto vision_box = new QGroupBox("CAMERA");
     auto vision_l = new QVBoxLayout(vision_box);
     camera_label_ = new QLabel();
     camera_label_->setMinimumSize(320, 200);
     camera_label_->setAlignment(Qt::AlignCenter);
     camera_label_->setStyleSheet("background-color: #0b0e14; border: 1px solid #30363d; border-radius: 6px;");
-    camera_label_->setText("Connecting to Camera / YOLO Stream...");
+    camera_label_->setText("Connecting to Camera (/camera/image_raw)...");
     vision_l->addWidget(camera_label_);
     col3_layout->addWidget(vision_box);
 
@@ -739,12 +721,7 @@ void AGVMissionControlWindow::processRosEvents()
         .arg(linear_speed_, 4, 'f', 2)
         .arg(total_distance_, 5, 'f', 1));
 
-    QString charge_icon = is_charging_ ? " ⚡ CHARGING" : "";
-    battery_label_->setText(QString("🔋 LiFePO4: %1V | %2A | %3%%4")
-        .arg(battery_voltage_, 4, 'f', 1)
-        .arg(battery_current_, 4, 'f', 1)
-        .arg(battery_pct_, 4, 'f', 1)
-        .arg(charge_icon));
+    battery_label_->setText("🔋 Battery: n/a (not simulated)");
 
     if (safety_alert_) {
         safety_badge_->setText(QString("⚠️ Fusion Slowdown (%1x speed)").arg(speed_scale_, 0, 'f', 2));

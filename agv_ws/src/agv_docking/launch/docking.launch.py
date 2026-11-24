@@ -18,7 +18,8 @@ def generate_launch_description():
             'target_dock_distance_m': target_dist,
             'marker_size_m': 0.15,
             'lateral_tolerance_m': 0.008,
-            'heading_tolerance_rad': 0.02
+            'heading_tolerance_rad': 0.02,
+            'enable_docking': False
         }]
     )
 

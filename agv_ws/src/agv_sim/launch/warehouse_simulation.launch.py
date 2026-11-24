@@ -74,17 +74,7 @@ def generate_launch_description():
         ]
     )
 
-    # 5. Sim-to-Real Physics & Power Realism Node (Optional, OFF by default for Assignment #02)
-    sim_realism_node = Node(
-        package='agv_sim',
-        executable='sim_realism_node.py',
-        name='sim_realism_node',
-        output='screen',
-        parameters=[{'use_sim_time': use_sim_time}],
-        condition=IfCondition(use_realism)
-    )
-
-    # 6. Static transform map -> odom (simulation assumption for Assignment #02 compliance)
+    # 5. Static transform map -> odom (simulation assumption for Assignment #02 compliance)
     static_map_odom_tf = Node(
         package='tf2_ros',
         executable='static_transform_publisher',
@@ -103,11 +93,9 @@ def generate_launch_description():
         DeclareLaunchArgument('publish_odom_tf', default_value='true', description='Whether diff-drive plugin publishes odom->base_footprint TF'),
         DeclareLaunchArgument('cmd_vel_topic', default_value='cmd_vel', description='Input velocity topic for diff drive'),
         DeclareLaunchArgument('odom_topic', default_value='odom', description='Output odometry topic from diff drive'),
-        DeclareLaunchArgument('use_realism', default_value='false', description='Enable sim_realism_node (optional)'),
         DeclareLaunchArgument('use_static_map_odom', default_value='true', description='Publish static map->odom identity transform'),
         gazebo,
         robot_state_publisher,
         spawn_entity,
-        sim_realism_node,
         static_map_odom_tf
     ])
