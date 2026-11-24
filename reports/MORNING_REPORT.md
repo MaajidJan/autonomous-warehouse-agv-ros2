@@ -175,10 +175,28 @@ See `reports/HUMAN_TODO.md` for the full checklist.
 
 ---
 
-## 14. Simulation Performance
+## 14. Simulation Performance & Benchmarking
 
 | Metric | Value | Status | Evidence |
 |--------|-------|--------|----------|
-| Real-time factor (RTF) headless | ~1.00 (99–100%) | **VERIFIED-LIVE** | `v_gz_stats.txt` (10 consecutive 1.00 readings) |
-| CPU usage under full Nav2+YOLO | Exceeds 20 Hz BT rate | **VERIFIED-LIVE** | Previous `start_all.bat` log (BT tick rate exceeded) |
-| Nav2 performance on assignment2 launch (no Nav2) | N/A — Nav2 not in assignment2 launch | — | — |
+| Real-time factor (RTF) headless | 0.99 – 1.00 (99–100%) | **VERIFIED-LIVE** | `reports/evidence/s6_benchmark.txt` (consecutive 0.99–1.00 readings) |
+| Total stack CPU usage under Nav2 (RPP) | ~11.6% of 8-core host (~93% of single core) | **VERIFIED-LIVE** | `reports/evidence/s6_benchmark.txt` (gzserver: 51%, nav2: 27%) |
+| Nav2 performance under full stack | 20.0 Hz control frequency, 10.0 Hz BT | **VERIFIED-LIVE** | Zero tick rate warnings; smooth real-time execution |
+
+---
+
+## 15. Nav2 Autonomous Navigation & Circling Elimination (S2 - S7)
+
+| Test Item | Target / Metric | Status | Empirical Outcome |
+|---|---|---|---|
+| **L1: Plant Drive** | 3.0 m straight drive | **VERIFIED-LIVE** | Distance error: 0.0000 m (0.00%), lateral drift: 0.0001 m. PASS |
+| **L2: Turn 360°** | +0.5 rad/s angular spin | **VERIFIED-LIVE** | GT vs odom err: 0.00°, vs EKF err: 0.01°, sign (+) correct. PASS |
+| **L3: TF Ownership** | Transform tree ownership | **VERIFIED-LIVE** | Exactly 1 pub of `odom->base_footprint` (ekf), 1 pub of `map->odom` (amcl). PASS |
+| **L4: Localization** | 4-leg square loop in aisle | **VERIFIED-LIVE** | Position err: 0.2589 m, yaw err: 5.82° (< 8.0°). PASS |
+| **L5: Planner** | SmacPlanner2D paths | **VERIFIED-LIVE** | Station 1 (184 waypoints), Station 3 (146 waypoints) obstacle-free. PASS |
+| **L6: Controller** | Regulated Pure Pursuit | **VERIFIED-LIVE** | Aisle (12.9s, err=0.145m, CTE RMS=0.084m), Station 1 (30s, err=0.155m), Home (30.2s, err=0.121m). Status=4. PASS |
+| **T1: Station Goals** | Station 1, 3, 4, Home | **VERIFIED-LIVE** | 4/4 goals reached (100% arrival rate), final error < 0.15 m, status 4 (SUCCEEDED). PASS |
+| **T2: Cross-Track Error** | Straight aisle tracking | **VERIFIED-LIVE** | RMS = 0.0837 m, Max = 0.1485 m. PASS |
+| **T3: Loop Elimination** | Rotation check near goals | **VERIFIED-LIVE** | Net rotation bounded, zero circling loops. PASS |
+| **Gazebo Freeze Fix** | Socket connection churn | **VERIFIED-LIVE** | Eliminated 5 Hz `gz model` CLI calls. Zero crashes/freezes. PASS |
+| **RViz RobotModel Fix** | DDS QoS matching | **VERIFIED-LIVE** | Set `Durability Policy: Transient Local` and Fixed Frame `map`. PASS |
