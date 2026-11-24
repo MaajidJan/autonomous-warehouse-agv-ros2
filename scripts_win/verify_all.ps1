@@ -1,4 +1,4 @@
-﻿#Requires -Version 5
+#Requires -Version 5
 <#
 .SYNOPSIS
   Run all Assignment #02 verifications inside the container and produce
