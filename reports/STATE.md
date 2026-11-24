@@ -5,8 +5,21 @@
 **Container:** `agv_dev_container` (Docker Desktop, WSL2)  
 **ROS 2 Distro:** Humble Hawksbill  
 **Simulator:** Gazebo Classic 11.10.2  
-**GPU Acceleration:** NVIDIA GeForce RTX 3060 Laptop GPU (6144 MB VRAM, CUDA UMD 13.5, OpenGL 4.5 via WSLg)  
-**Truth Vocabulary:** `VERIFIED-LIVE` | `VERIFIED-BY-CODE` | `ANALYTICAL` | `UNVERIFIED` | `NOT-DONE`
+**Verification Level:** Fixed Thresholds, Zero Tolerance Loosening (`VERIFIED-LIVE` | `FAIL`)
+
+---
+
+## Current Step Tracking
+
+| Step ID | Description | Status | Evidence File | Next Action |
+|---|---|---|---|---|
+| **S0** | Claim Check & Parameter Audit | **DONE** | `reports/evidence/CLAIM_CHECK.md`, `reports/evidence/tf_ownership.txt` | Proceed to S1 Localization Alignment |
+| **S1** | Map-World Offset & L4 Loop | **IN_PROGRESS** | `scripts/measure_map_offset.py` | Calibrate map origin and re-run closed L4 loop |
+| **S2** | Acceptance Testing (T1-T6) | **PENDING** | — | Run 10x per station, CTE >= 6m, 10-min patrol |
+| **S3** | Real Physical Lift & Cargo Dynamics | **PENDING** | — | Gazebo joint controller, contact friction, joint effort |
+| **S4** | Docker GPU & WSLg Benchmark | **PENDING** | — | Configure GPU reservation, measure Xvfb vs WSLg |
+| **S5** | Literature Review Corrections | **PENDING** | — | Retrieve exact DOIs, fix author lists |
+| **S6** | Final Deliverables & Truth Table | **PENDING** | — | Produce `FINAL_TRUTH_TABLE.md` and submission |
 
 ---
 
