@@ -1,0 +1,42 @@
+﻿=== GIT LOG ===
+commit 835808c25f54f781e3125b337e4a25f5897461f7
+Author: Maajid Jan <maajidjan4@gmail.com>
+Date:   Tue Nov 24 12:18:01 2026 +0500
+
+    fix(nav2): resolve BT 100Hz CPU choke, YOLO CPU saturation, ArUco OpenCV compatibility, and station waypoints for autonomous navigation
+
+=== NPROC ===
+8
+
+=== MEMORY (free -m) ===
+               total        used        free      shared  buff/cache   available
+Mem:            7803         852        2902          50        4048        6709
+Swap:           2048           0        2047
+
+=== GZ STATS (timeout 5s) ===
+An instance of Gazebo is not running.
+
+=== TOP PROCESSES (top -b -n1) ===
+top - 07:30:59 up  1:06,  0 users,  load average: 1.15, 11.97, 11.98
+Tasks:  16 total,   2 running,   4 sleeping,   0 stopped,  10 zombie
+%Cpu(s):  0.7 us,  2.9 sy,  0.0 ni, 92.0 id,  0.0 wa,  0.0 hi,  4.4 si,  0.0 st
+MiB Mem :   7803.6 total,   2896.6 free,    858.3 used,   4048.8 buff/cache
+MiB Swap:   2048.0 total,   2047.6 free,      0.4 used.   6703.8 avail Mem 
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1922 agv       20   0   55220  39648  15516 R   6.7   0.5   0:01.81 ros2
+      1 agv       20   0    3220   1972   1856 S   0.0   0.0   0:00.02 sleep
+     45 agv       20   0       0      0      0 Z   0.0   0.0   0:00.00 xvfb-run
+     58 agv       20   0       0      0      0 Z   0.0   0.0   0:08.16 ros2
+     80 agv       20   0       0      0      0 Z   0.0   0.0   3:57.93 gzserver
+     88 agv       20   0       0      0      0 Z   0.0   0.0   2:00.80 compone+
+     94 agv       20   0       0      0      0 Z   0.0   0.0   0:36.83 agv_car+
+    667 agv       20   0       0      0      0 Z   0.0   0.0   0:01.71 agv_mis+
+    816 agv       20   0       0      0      0 Z   0.0   0.0   2:21.31 compone+
+    826 agv       20   0       0      0      0 Z   0.0   0.0   1:47.80 agv_mis+
+   1314 agv       20   0       0      0      0 Z   0.0   0.0   1:29.15 agv_mis+
+   1887 agv       20   0       0      0      0 Z   0.0   0.0   0:00.00 pkill
+   1888 agv       20   0    4924   3544   3088 S   0.0   0.0   0:00.01 bash
+   1909 agv       20   0    2900   1940   1808 S   0.0   0.0   0:00.00 xvfb-run
+   1919 agv       20   0  210932  69412  50256 S   0.0   0.9   0:00.06 Xvfb
+   1951 agv       20   0    7808   3780   3248 R   0.0   0.0   0:00.00 top

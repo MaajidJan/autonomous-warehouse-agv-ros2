@@ -156,10 +156,19 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
         }
     };
 
+    image_sub_ = node_->create_subscription<sensor_msgs::msg::Image>(
+        "/perception/annotated_image", 10,
+        [this, display_image](const sensor_msgs::msg::Image::SharedPtr msg) {
+            has_perception_frame_ = true;
+            display_image(msg);
+        });
+
     raw_image_sub_ = node_->create_subscription<sensor_msgs::msg::Image>(
         "/camera/image_raw", 10,
         [this, display_image](const sensor_msgs::msg::Image::SharedPtr msg) {
-            display_image(msg);
+            if (!has_perception_frame_) {
+                display_image(msg);
+            }
         });
 
     alert_sub_ = node_->create_subscription<std_msgs::msg::Bool>(
@@ -202,13 +211,26 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
     cargo_status_sub_ = node_->create_subscription<std_msgs::msg::String>(
         "/agv/cargo_status", 10,
         [this](const std_msgs::msg::String::SharedPtr msg) {
-            cargo_status_ = QString::fromStdString(msg->data);
+            QString raw_status = QString::fromStdString(msg->data);
+            QString fault_detail = "";
+            if (raw_status.startsWith("FAULT:")) {
+                QStringList parts = raw_status.split(":");
+                cargo_status_ = "FAULT";
+                if (parts.size() >= 3) {
+                    fault_detail = QString("[%1] %2").arg(parts[1], parts.mid(2).join(":"));
+                } else if (parts.size() == 2) {
+                    fault_detail = parts[1];
+                }
+            } else {
+                cargo_status_ = raw_status;
+            }
+
             if (cargo_badge_) {
-                if (cargo_status_ == "LOADED") {
-                    cargo_badge_->setText("📦 CARGO: LOADED");
+                if (cargo_status_ == "LOADED" || cargo_status_ == "TRANSPORT") {
+                    cargo_badge_->setText(QString("📦 CARGO: %1").arg(cargo_status_));
                     cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #10b981; background: #064e3b; padding: 4px 8px; border-radius: 4px;");
                     radar_widget_->setCargoLoaded(true);
-                } else if (cargo_status_ == "LIFTING" || cargo_status_ == "LOWERING") {
+                } else if (cargo_status_ == "LIFTING" || cargo_status_ == "LOWERING" || cargo_status_ == "VERIFY_LOAD" || cargo_status_ == "VERIFY_EMPTY") {
                     cargo_badge_->setText(QString("⚙️ LIFT: %1...").arg(cargo_status_));
                     cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #f59e0b; background: #78350f; padding: 4px 8px; border-radius: 4px;");
                 } else if (cargo_status_ == "WAIT_OPERATOR_CONFIRM_LIFT") {
@@ -227,7 +249,7 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
                 }
             }
 
-            // Update confirmation buttons and fault status
+            // Update confirmation buttons (active ONLY in wait states) and fault text
             if (confirm_lift_btn_) {
                 bool can_confirm_lift = (cargo_status_ == "WAIT_OPERATOR_CONFIRM_LIFT");
                 confirm_lift_btn_->setEnabled(can_confirm_lift);
@@ -244,8 +266,12 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
             }
             if (fault_banner_lbl_) {
                 if (cargo_status_ == "FAULT") {
-                    fault_banner_lbl_->setText("🚨 FAULT: INTERLOCK TRIPPED (DRIVE/LIFT LOCKED)");
-                    fault_banner_lbl_->setStyleSheet("color: #ef4444; font-weight: bold; background: #450a0a; padding: 4px; border: 1px solid #dc2626; border-radius: 4px;");
+                    QString txt = fault_detail.isEmpty()
+                        ? "🚨 FAULT: INTERLOCK TRIPPED (DRIVE/LIFT LOCKED)"
+                        : QString("🚨 FAULT %1").arg(fault_detail);
+                    fault_banner_lbl_->setText(txt);
+                    fault_banner_lbl_->setWordWrap(true);
+                    fault_banner_lbl_->setStyleSheet("color: #ef4444; font-weight: bold; background: #450a0a; padding: 4px; border: 1px solid #dc2626; border-radius: 4px; font-size: 10px;");
                 } else {
                     fault_banner_lbl_->setText("✅ SYSTEM READY - INTERLOCKS OK");
                     fault_banner_lbl_->setStyleSheet("color: #10b981; font-size: 10px;");
@@ -795,7 +821,7 @@ void AGVMissionControlWindow::processRosEvents()
                 auto_cargo_step_ = 4;
             }
         } else if (auto_cargo_step_ == 4) {
-            if (cargo_status_ == "EMPTY") {
+            if (cargo_status_ == "IDLE" || cargo_status_ == "EMPTY") {
                 logEvent("=== Autonomous Cargo Transport Mission Successfully Completed! Returning to Staging Hub. ===");
                 auto_cargo_mission_active_ = false;
                 auto_cargo_step_ = 0;
@@ -805,12 +831,12 @@ void AGVMissionControlWindow::processRosEvents()
     } else if (auto_cargo_enabled_) {
         // Continuous hands-free auto handling on station arrival
         double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 5.4);
-        if (dist_to_st1 < 0.85 && linear_speed_ < 0.12 && cargo_status_ == "EMPTY") {
+        if (dist_to_st1 < 0.85 && linear_speed_ < 0.12 && (cargo_status_ == "IDLE" || cargo_status_ == "EMPTY")) {
             logEvent("🤖 [AUTONOMOUS WMS] Near Pod 1 at Station 1 detected. Automatically raising electric lift deck...");
             onRaiseLiftClicked();
         }
         double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-5.4));
-        if (dist_to_st3 < 0.85 && linear_speed_ < 0.12 && cargo_status_ == "LOADED") {
+        if (dist_to_st3 < 0.85 && linear_speed_ < 0.12 && (cargo_status_ == "LOADED" || cargo_status_ == "TRANSPORT")) {
             logEvent("🤖 [AUTONOMOUS WMS] Reached Drop Bay at Station 3. Automatically lowering electric lift deck to release pod...");
             onLowerLiftClicked();
         }

@@ -39,6 +39,8 @@ services:
       - /mnt/host/wslg/.X11-unix:/tmp/.X11-unix:rw
       - /mnt/host/wslg:/mnt/wslg:rw
       # WSL Direct GPU & Hardware Driver Passthrough
+      - /usr/lib/wsl:/usr/lib/wsl:ro
       - /usr/lib/wsl/lib:/usr/lib/wsl/lib:ro
+      - /dev/dxg:/dev/dxg:rw
       - /dev:/dev:rw
     command: sleep infinity

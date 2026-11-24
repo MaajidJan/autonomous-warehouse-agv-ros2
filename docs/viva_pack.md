@@ -29,15 +29,14 @@ Decoupling into 5 discrete estimators ensures that if an optical camera becomes 
 
 ---
 
-### Question 3: "Why did you select the MPPI controller instead of traditional DWA or TEB, and what is the exact role separation between SmacPlanner and MPPI?"
+### Question 3: "Why did you switch the primary trajectory controller to Regulated Pure Pursuit (RPP) at 20 Hz, and how does it compare to MPPI and DWPP?"
 
 **Direct Technical Answer**:
-- **Role Separation**: `SmacPlanner2D` (`agv_navigation/config/nav2_params.yaml`, lines 40–80) is a global topological guide. It executes an 8-connected grid $A^*$ search over the global static costmap to produce an optimal geometric path from the current pose to the goal station. It has zero concept of time, motor dynamics, or acceleration limits.
-- **MPPI Controller**: `nav2_mppi_controller::MPPIController` (`nav2_params.yaml`, lines 120–185) is the local dynamic execution engine. It tracks the global path while actively satisfying vehicle dynamics and dodging local dynamic obstacles.
-- **Why MPPI over DWA/TEB**:
-  1. *Dynamic Window Approach (DWA)* evaluates only constant-curvature circular arcs over a very short horizon (0.5–1.0s), causing severe oscillations and entrapment in narrow $1.8\text{ m}$ warehouse aisles.
-  2. *Timed Elastic Band (TEB)* relies on gradient descent optimization over non-linear obstacle deformation graphs, which frequently falls into local minima and spikes CPU utilization when multiple dynamic obstacles enter the corridor.
-  3. *MPPI* generates **400 sample trajectories** over a **$2.25\text{ s}$ predictive horizon** (`time_steps: 45`, `model_dt: 0.05s`, `controller_frequency: 20.0 Hz`). Because MPPI is a sampling-based stochastic optimizer, it handles non-differentiable cost functions (such as sharp inflation boundaries) and seamlessly navigates around unexpected obstacles without re-linearizing the plant (Williams et al., 2017; Macenski et al., 2023).
+- **Role Separation**: `SmacPlanner2D` (`agv_navigation/config/nav2_params.yaml`) executes an 8-connected cost-aware $A^*$ search over the global costmap to produce a collision-free geometric path. The local controller (`controller_server` at $20.0\text{ Hz}$) tracks that path while honoring non-holonomic differential-drive kinematics.
+- **Why Regulated Pure Pursuit (`RegulatedPurePursuitController`) over MPPI on CPU**:
+  1. *MPPI Sample Starvation*: As analyzed by Williams, Drews, Goldfain, Rehg, & Theodorou (2018, *IEEE Transactions on Robotics*, 34(6), 1603–1622) and official Nav2 guidelines, MPPI typically requires $1000-2000$ trajectory samples over $56$ time steps. Cutting `batch_size` to 80 samples to fit CPU budgets starves the stochastic path-integral estimator and causes erratic steering and limit-cycle circling.
+  2. *Regulated Pure Pursuit (RPP)* (Macenski, Singh, Martín, & Ginés, 2023, *Autonomous Robots*, 47(6), 685–694; arXiv:2305.20026) deterministically regulates linear velocity by path curvature (`regulated_linear_scaling_min_radius: 0.90` m), obstacle costmap proximity, and goal approach distance, while using explicit in-place rotation (`use_rotate_to_heading: true`, threshold $0.785\text{ rad}$) to eliminate circling.
+  3. *Relation to DWPP*: Ohnishi & Takahashi (2026, arXiv:2601.15006, *"DWPP: Dynamic Window Pure Pursuit Considering Velocity and Acceleration Constraints"*) extend pure pursuit by selecting command velocities within the dynamic window closest to $\omega = \kappa v$; while merged into upstream Nav2 (`ros-navigation/navigation2`), DWPP is not included in the ROS 2 Humble apt binaries, so our Humble stack pairs RPP at $20.0\text{ Hz}$ with `nav2_velocity_smoother` ($a_x = 1.2\text{ m/s}^2$, $\alpha_z = 2.0\text{ rad/s}^2$), while preserving MPPI as an aligned $20\text{ Hz}$ (`model_dt: 0.05` s) fallback in `nav2_params_mppi.yaml`.
 
 ---
 
@@ -55,14 +54,14 @@ Decoupling into 5 discrete estimators ensures that if an optical camera becomes 
 
 ---
 
-### Question 5: "Why did you implement a semi-automatic, operator-confirmed loading/unloading system rather than fully autonomous cargo transfer?"
+### Question 5: "Why did you implement a semi-automatic, operator-confirmed loading/unloading system rather than unconfirmed cargo transfer?"
 
 **Direct Technical Answer**:
-Fully autonomous, unconfirmed cargo lifting in a mixed human-robot warehouse environment is a severe violation of industrial safety norms (ISO 3691-4:2023, Section 5.2):
-1. **Mechanical & Crushing Hazards**: An AGV driving underneath a 4-legged carrier and raising an electric scissor lift with $4000\text{ N}$ force can crush human limbs, topple uninspected top-heavy cargo, or damage rack legs if the carrier was improperly placed by manual forklift operators.
-2. **Sensory Verification Gaps**: Automated sensors can verify marker alignment and gross weight, but cannot assess structural container damage, shifting loose cargo, or improper strapping.
-3. **Architecture Implementation**: In `agv_docking/agv_docking/agv_cargo_node.py` (lines 110–145), the AGV autonomously performs precision Nav2 approach and closed-loop visual servoing alignment under the carrier within a tight $10\text{ mm}$ tolerance. However, once in position, the FSM transitions to `WAIT_OPERATOR_CONFIRM_LIFT` (and `WAIT_OPERATOR_CONFIRM_DROP` upon delivery).
-4. Physical motion is hardware- and software-interlocked: the lift actuator will **refuse to energize** until an authorized operator inspects the setup and issues a dedicated confirmation via `/operator/confirm` (verified in `reports/evidence/c_lift_cycles.txt`, Test 2 & 5). Unconfirmed auto-cargo mode is relegated strictly to an explicitly labeled simulation demo mode (`agv_mission_control/src/main_window.cpp`).
+In a mixed human-robot warehouse environment, an engineering safety gate before energizing a high-force lift actuator prevents mechanical hazards:
+1. **Mechanical & Crushing Hazards**: An AGV driving underneath a 4-legged carrier and raising an electric scissor lift with $5500\text{ N}$ force can pinch obstacles, shift improperly placed cargo, or snag rack legs if a pallet stand is misaligned.
+2. **Sensory Verification**: Automated sensors verify fiducial alignment and gross contact weight, while human confirmation provides an explicit supervisory check before physical lift or release.
+3. **Architecture Implementation**: In `agv_docking/agv_docking/agv_cargo_node.py`, once aligned under the carrier, the FSM transitions to `WAIT_OPERATOR_CONFIRM_LIFT` (and `WAIT_OPERATOR_CONFIRM_DROP` upon arrival at the drop bay).
+4. Physical motion is software-interlocked: the Gazebo prismatic joint actuator (`/apply_joint_effort` on `lift_joint`) **refuses to energize** until `/operator/confirm` (`std_srvs/srv/Trigger`) or `CONFIRM_LIFT` / `CONFIRM_DROP` is issued (verified in `reports/evidence/lift_cycles.txt`). In Mission Control (`agv_mission_control/src/main_window.cpp`), the `CONFIRM LIFT` and `CONFIRM DROP` buttons become active exclusively during their respective wait states.
 
 ---
 
@@ -79,11 +78,14 @@ Fully autonomous, unconfirmed cargo lifting in a mixed human-robot warehouse env
 ### Question 7: "Task 4 of Assignment #02 penalizes conflicting transform publishers. How did you ensure a single source of truth for all transforms in your TF tree?"
 
 **Direct Technical Answer**:
-Conflicting publishers on `/tf` cause frame jitter, timestamp oscillation, and catastrophic costmap invalidation. In our verified launch architecture (`agv_bringup/launch/assignment2.launch.py`):
-1. **`odom -> base_footprint`**: The Gazebo differential-drive plugin (`libgazebo_ros_diff_drive.so`) alone owns this transform (`publish_odom_tf = true`). The secondary EKF node and `sim_realism_node.py` are explicitly configured with TF publishing disabled (`publish_tf: false` and `use_realism:=false`).
-2. **Fixed Joint Transforms**: All chassis-to-sensor transforms (`base_link -> laser_frame`, `base_link -> camera_link`, etc.) are owned exclusively by `robot_state_publisher` parsing the validated URDF.
-3. **`map -> odom`**: Owned by a single `static_transform_publisher` emitting an identity transform for simulation baseline testing (or AMCL during global navigation).
-- Verified via `ros2 run tf2_ros tf2_monitor` and logged in `reports/evidence/a1_tf_publishers.txt`: exactly **one** publisher exists per coordinate frame link, verified with zero dropped frames and zero authority flapping.
+Conflicting publishers on `/tf` cause frame jitter, timestamp oscillation, and costmap invalidation. Our architecture enforces a single broadcaster per transform link (`reports/evidence/tf_ownership.txt`):
+1. **`odom -> base_footprint`**:
+   - In `full_stack.launch.py`, `publish_odom_tf` is passed as `'false'` to `libgazebo_ros_diff_drive.so`, so `ekf_filter_node` (`publish_tf: true` in `ekf.yaml`) is the **sole broadcaster** of `odom -> base_footprint` (verified at $9.97\text{ Hz}$ via `scripts/check_tf_rate.py`).
+   - In standalone `assignment2.launch.py` (where `ekf_filter_node` is not launched), `libgazebo_ros_diff_drive.so` owns `odom -> base_footprint`.
+2. **Articulated & Fixed Chassis Transforms (`base_link -> lift_deck_link`, `base_link -> laser_frame`, etc.)**:
+   - `libgazebo_ros_joint_state_publisher.so` inside `agv_gazebo.xacro` publishes the physical Gazebo state of `lift_joint`, `left_wheel_joint`, and `right_wheel_joint` to `/joint_states` at $50\text{ Hz}$.
+   - `robot_state_publisher` consumes `/joint_states` and the URDF to broadcast `base_link -> lift_deck_link` (`z = 0.200\text{ m}` lowered to `0.280\text{ m}` raised), eliminating the RViz `RobotModel` transform error across all launch modes.
+3. **`map -> odom`**: Owned exclusively by `amcl` (`tf_broadcast: true` in `nav2_params.yaml`), calibrated against the Gazebo world wall centers (`origin: [-11.963, -11.991, 0.0]` in `warehouse_map.yaml`), achieving $\le 0.0609\text{ m}$ position error and $\le 2.00^\circ$ yaw error across all 4 corners of the L4 closed square loop (`reports/evidence/l4_alignment_evidence.txt`).
 
 ---
 
@@ -111,15 +113,13 @@ $$\mathbf{K}_k = \mathbf{P}_{k|k-1} \mathbf{H}^T (\mathbf{H} \mathbf{P}_{k|k-1} 
 
 ---
 
-### Question 10: "When the AGV picks up a carrier cart, how does the navigation system account for the increased vehicle footprint to prevent snagging warehouse racks?"
+### Question 10: "When the AGV picks up a carrier cart, how does the navigation system account for the increased vehicle footprint and payload inertia?"
 
 **Direct Technical Answer**:
-- The unloaded AGV chassis measures $0.80\text{ m} \times 0.60\text{ m}$ (with $20\text{ mm}$ safety bumper: $0.84\text{ m} \times 0.64\text{ m}$). However, standard warehouse pallet carriers measure $1.05\text{ m} \times 0.85\text{ m}$. If the costmap maintained the unloaded footprint during transport, the carrier's protruding corners would snag storage racks during turns.
-- In `agv_docking/agv_docking/agv_cargo_node.py` (lines 560–580) and `agv_msgs`:
-  1. The node publishes dynamic footprint geometry on `/footprint` (`geometry_msgs/msg/PolygonStamped`).
-  2. While in `IDLE`, `APPROACH`, or `ALIGN`, it publishes the unloaded rectangle: $[(\pm 0.42, \pm 0.32)]$.
-  3. Once the cargo FSM verifies the load and enters `LOADED` / `TRANSPORT`, it immediately broadcasts the expanded carrier polygon: $[(\pm 0.525, \pm 0.425)]$.
-  4. Nav2's `global_costmap` and `local_costmap` subscribe to `/footprint` via `footprint_topic`. The costmap inflation layer instantly re-expands the obstacle clearance buffer, and the MPPI trajectory rollout critic recalculates collision polygons with the larger envelope (`reports/evidence/c_lift_cycles.txt`, Test 2 & 5).
+- The unloaded AGV envelope measures $0.82\text{ m} \times 0.62\text{ m}$, whereas the 4-legged warehouse cargo pod spans $0.98\text{ m} \times 0.98\text{ m}$.
+- In `agv_docking/agv_docking/agv_cargo_node.py`:
+  1. When the FSM transitions to `LOADED` / `TRANSPORT`, it dynamically publishes the expanded loaded polygon $[(\pm 0.49, \pm 0.49)]$ to `/footprint`, `/local_costmap/footprint`, `/global_costmap/footprint`, and `/collision_monitor/polygon`.
+  2. Simultaneously, it calls the `/controller_server/set_parameters` service (`rcl_interfaces/srv/SetParameters`) to lower `FollowPath.desired_linear_vel` from $0.50\text{ m/s}$ (unloaded) to $0.30\text{ m/s}$ (loaded), and restores $0.50\text{ m/s}$ and the $[(\pm 0.41, \pm 0.31)]$ footprint upon `VERIFY_EMPTY` / `IDLE` (`reports/evidence/lift_cycles.txt`).
 
 ---
 
@@ -144,19 +144,23 @@ In `agv_docking/agv_docking/aruco_dock_node.py` (lines 45–60 & 130–150):
 
 ---
 
-### Question 13: "How does the simulated 4-load-cell bridge determine both total payload mass and Center-of-Gravity (CoG) offset, and what safety thresholds trip a fault?"
+### Question 13: "How is physical cargo lifting and load measurement implemented in Gazebo without SetModelState teleportation, and what safety thresholds trip a fault?"
 
 **Direct Technical Answer**:
-- In `agv_docking/agv_docking/agv_cargo_node.py` (lines 420–465), 4 strain-gauge shear beam load cells are positioned at the structural corners of the lift deck: Front-Left ($FL$), Front-Right ($FR$), Rear-Left ($RL$), Rear-Right ($RR$), spanning longitudinal separation $L = 0.60\text{ m}$ and transverse separation $W = 0.40\text{ m}$.
-- **Mass Calculation**: Total gross payload is the sum of the four calibrated bridge outputs:
-  $$M_{total} = F_{FL} + F_{FR} + F_{RL} + F_{RR}$$
-  Simulated with 24-bit ADC noise ($\sigma = 0.05\text{ kg}$).
-- **Center-of-Gravity (CoG) Offset**:
-  $$CoG_x = \frac{(F_{FL} + F_{FR}) - (F_{RL} + F_{RR})}{M_{total}} \cdot \frac{L}{2}$$
-  $$CoG_y = \frac{(F_{FL} + F_{RL}) - (F_{FR} + F_{RR})}{M_{total}} \cdot \frac{W}{2}$$
-- **Safety Interlock Thresholds**:
-  1. *Overload Threshold*: If $M_{total} > 250.0\text{ kg}$, the FSM immediately trips into `FAULT` (`PAYLOAD_OVERLOAD`) and refuses to drive.
-  2. *Off-Center Threshold*: If $\sqrt{CoG_x^2 + CoG_y^2} > 0.050\text{ m}$ ($50\text{ mm}$ eccentricity limit), the FSM trips into `FAULT` (`PAYLOAD_OFF_CENTER`), preventing vehicle tip-over under centrifugal forces during turns. Verified empirically in `reports/evidence/c_lift_cycles.txt` (Test 4.1 & 4.2).
+- **Physical Actuation & Contact Lifting**:
+  1. `lift_joint` is a prismatic joint (`0.0` to `0.08` m stroke) in `agv_chassis.xacro` driven physically in Gazebo ODE via `/apply_joint_effort` ($5500\text{ N}$ upward force to lift, $-600\text{ N}$ to lower).
+  2. The cargo pod (`warehouse.world`) has four corner legs and an underside lift plate (`lift_plate_col`) with bottom height $z = 0.320\text{ m}$ ($20\text{ mm}$ above the lowered $0.300\text{ m}$ AGV lift deck) and Coulomb friction $\mu = 2.0$.
+  3. When `lift_joint` extends from $0.00\text{ m}$ to $0.08\text{ m}$, `lift_deck_link_collision` ($\mu = 2.0, k_p = 10^8\text{ N/m}$) makes physical ODE contact at $20\text{ mm}$ stroke and lifts the pod $60\text{ mm}$ off the floor ($z = 0.380\text{ m}$). To prevent ODE QuickStep Projected Gauss-Seidel (PGS) mass-ratio sag at $150-250\text{ kg}$ payloads, the world physics runs at $1000\text{ Hz}$ (`max_step_size = 0.001` s) with `iters = 200` and `kp = 1e8` N/m.
+- **Physical Load & CoG Measurement**:
+  1. A Gazebo contact sensor (`libgazebo_ros_bumper.so`) on `lift_deck_link_collision` publishes ODE contact wrenches on `/lift_deck/contacts` (`gazebo_msgs/msg/ContactsState`).
+  2. `agv_cargo_node.py` averages the hydrostatic normal force $\bar{F}_z$ per physics step and divides by standard gravity ($g_0 = 9.80665\text{ m/s}^2$) with $\sigma = 0.05\text{ kg}$ ADC noise:
+     $$M_{\text{measured}} = \frac{\bar{F}_z}{g_0} + \mathcal{N}(0, 0.05)$$
+  3. Center-of-Gravity offset $(CoG_x, CoG_y)$ is computed in the AGV body frame from the contact/pod centroid relative to `warehouse_agv`.
+- **Safety Interlock Thresholds** (`reports/evidence/lift_cycles.txt`):
+  1. *Overload Threshold*: $M_{\text{measured}} > 250.0\text{ kg} \implies \text{FAULT}$ (`PAYLOAD_OVERLOAD`) + auto-lower.
+  2. *Off-Center Threshold*: $\sqrt{CoG_x^2 + CoG_y^2} > 0.050\text{ m}$ ($50\text{ mm}$) $\implies \text{FAULT}$ (`PAYLOAD_OFF_CENTER`) + auto-lower.
+  3. *Fiducial Timeout*: Marker lost $> 300\text{ ms} \implies \text{FAULT}$ (`CARRIER_TAG_LOST`).
+  4. *Drive Interlock*: Velocity command on `/cmd_vel` while `LIFTING` or `LOWERING` $\implies$ command clamped to zero and `FAULT` (`DRIVE_INTERLOCK_VIOLATION`).
 
 ---
 

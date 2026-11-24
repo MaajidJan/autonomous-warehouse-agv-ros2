@@ -42,10 +42,10 @@
       <!-- Real-world concrete Coulomb friction regime (dry sealed warehouse concrete) -->
       <mu1>0.65</mu1>
       <mu2>0.60</mu2>
-      <kp>1000000.0</kp>
-      <kd>100.0</kd>
-      <minDepth>0.001</minDepth>
-      <maxVel>1.5</maxVel>
+      <kp>100000000.0</kp>
+      <kd>1000.0</kd>
+      <minDepth>0.0005</minDepth>
+      <maxVel>10.0</maxVel>
       <fdir1>1 0 0</fdir1>
     </gazebo>
   </xacro:macro>
@@ -87,9 +87,9 @@
       <!-- Extremely low friction prevents kinematic fighting with differential drive -->
       <mu1>0.001</mu1>
       <mu2>0.001</mu2>
-      <kp>1000000.0</kp>
-      <kd>100.0</kd>
-      <minDepth>0.001</minDepth>
+      <kp>100000000.0</kp>
+      <kd>1000.0</kd>
+      <minDepth>0.0005</minDepth>
     </gazebo>
   </xacro:macro>
 

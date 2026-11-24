@@ -30,7 +30,7 @@ def generate_launch_description():
     use_dashboard = LaunchConfiguration('dashboard', default='False')
     use_rviz = LaunchConfiguration('rviz', default='False')
     use_slam = LaunchConfiguration('slam', default='False')
-    use_perception = LaunchConfiguration('perception', default='False')
+    use_perception = LaunchConfiguration('perception', default='True')
     use_docking = LaunchConfiguration('docking', default='True')
     map_yaml_file = LaunchConfiguration('map', default=default_map_file)
     nav2_params_file = LaunchConfiguration('params_file', default=default_nav2_params)
@@ -124,7 +124,7 @@ def generate_launch_description():
         DeclareLaunchArgument('dashboard', default_value='False', description='Open Python Dashboard fallback'),
         DeclareLaunchArgument('rviz', default_value='False', description='Open RViz2 console'),
         DeclareLaunchArgument('slam', default_value='False', description='Enable SLAM Toolbox mapping mode'),
-        DeclareLaunchArgument('perception', default_value='False', description='Enable YOLO dynamic perception node (optional)'),
+        DeclareLaunchArgument('perception', default_value='True', description='Enable DIP + YOLO + LiDAR dynamic perception node'),
         DeclareLaunchArgument('docking', default_value='True', description='Enable ArUco visual servoing docking'),
         DeclareLaunchArgument('map', default_value=default_map_file, description='Path to warehouse map yaml'),
         DeclareLaunchArgument('params_file', default_value=default_nav2_params, description='Nav2 parameter yaml'),
@@ -132,6 +132,7 @@ def generate_launch_description():
         sim_launch,
         ekf_launch,
         nav2_bringup_launch,
+        perception_launch,
         docking_launch,
         rviz_node,
         native_app_launch,

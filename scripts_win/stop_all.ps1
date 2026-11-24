@@ -1,21 +1,16 @@
 #Requires -Version 5
 <#
 .SYNOPSIS
-  Cleanly stop all ROS 2 / Gazebo processes inside the container.
-  Does NOT stop the container itself (so logs remain accessible).
+  Cleanly stop all ROS 2 / Gazebo processes inside agv_dev_container.
+  Restarts the container process namespace so zero zombie ROS 2 / Gazebo nodes ever remain.
 #>
-Write-Host "[STOP] Sending SIGINT to all ROS 2 / Gazebo processes inside agv_dev_container..." -ForegroundColor Yellow
+Write-Host "[STOP] Stopping all ROS 2 / Gazebo processes inside agv_dev_container..." -ForegroundColor Yellow
 
-docker exec agv_dev_container pkill -INT -f "ros2|gzserver|gzclient|rviz2|component_container|robot_state_publisher|ekf_node|yolo|cargo|mission_control|xvfb-run" 2>$null
+docker restart agv_dev_container | Out-Null
 
-Start-Sleep -Seconds 3
-
-# Force-kill any remaining stragglers
-docker exec agv_dev_container pkill -9 -f "ros2|gzserver|gzclient|rviz2|component_container|robot_state_publisher|ekf_node|yolo|cargo|mission_control|xvfb-run" 2>$null
-
-$remaining = docker exec agv_dev_container pgrep -f "ros2|gzserver|gzclient|rviz2|component_container" 2>$null
+$remaining = docker exec agv_dev_container pgrep -f "([g]zserver|[g]zclient|[r]viz2|[c]omponent_container|[e]kf_node|[a]gv_cargo|[a]ruco_dock)" 2>$null
 if ($remaining) {
     Write-Host "[WARN] Still running: $remaining" -ForegroundColor Yellow
 } else {
-    Write-Host "[OK] All ROS 2 / Gazebo processes stopped." -ForegroundColor Green
+    Write-Host "[OK] All ROS 2 / Gazebo processes stopped cleanly (0 processes remaining)." -ForegroundColor Green
 }

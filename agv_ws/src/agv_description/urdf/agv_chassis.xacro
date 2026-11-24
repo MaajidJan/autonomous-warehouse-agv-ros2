@@ -33,9 +33,9 @@
 
     <!-- Physical Collision Boundary -->
     <collision>
-      <origin xyz="0.0 0.0 ${chassis_height / 2.0}" rpy="0 0 0"/>
+      <origin xyz="0.0 0.0 ${(chassis_height - 0.02) / 2.0}" rpy="0 0 0"/>
       <geometry>
-        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height - 0.02}"/>
       </geometry>
     </collision>
 
@@ -79,27 +79,31 @@
         <box size="${chassis_length - 0.12} ${chassis_width - 0.08} 0.02"/>
       </geometry>
     </collision>
-    <xacro:box_inertia m="6.0" x="${chassis_length - 0.12}" y="${chassis_width - 0.08}" z="0.02"/>
+    <xacro:box_inertia m="15.0" x="${chassis_length - 0.12}" y="${chassis_width - 0.08}" z="0.02"/>
   </link>
 
   <joint name="lift_joint" type="prismatic">
     <parent link="base_link"/>
     <child link="lift_deck_link"/>
-    <origin xyz="0.0 0.0 ${chassis_height}" rpy="0 0 0"/>
+    <origin xyz="0.0 0.0 ${chassis_height - 0.02}" rpy="0 0 0"/>
     <axis xyz="0 0 1"/>
-    <limit lower="0.0" upper="0.08" effort="4000.0" velocity="0.05"/>
-    <dynamics damping="15.0" friction="10.0"/>
+    <limit lower="0.0" upper="0.08" effort="8000.0" velocity="0.08"/>
+    <dynamics damping="150.0" friction="5.0"/>
   </joint>
 
-  <!-- Gazebo Material Binding -->
+  <!-- Gazebo Material & High-Friction Contact Surface Binding -->
   <gazebo reference="base_link">
     <material>Gazebo/Yellow</material>
   </gazebo>
 
   <gazebo reference="lift_deck_link">
     <material>Gazebo/DarkGrey</material>
-    <mu1>1.5</mu1>
-    <mu2>1.5</mu2>
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
+    <kp>100000000.0</kp>
+    <kd>1000.0</kd>
+    <minDepth>0.0005</minDepth>
+    <maxVel>10.0</maxVel>
   </gazebo>
 
 </robot>
