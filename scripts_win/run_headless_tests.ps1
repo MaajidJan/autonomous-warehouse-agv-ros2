@@ -16,5 +16,5 @@ Set-Location docker
 docker compose up -d
 Set-Location ..
 
-docker exec -it agv_dev_container bash -c `
+docker exec -i agv_dev_container bash -c `
   "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; xvfb-run -a ros2 launch agv_bringup assignment2.launch.py gui:=false rviz:=false"

@@ -37,8 +37,9 @@ Write-Host "[OK] Container: $status" -ForegroundColor Green
 $guiArg        = if ($headless) { "false" } else { "true" }
 $nativeArg     = if ($headless -or $noApp) { "false" } else { "true" }
 $perceptionArg = if ($noYolo) { "false" } else { "true" }
+$cmdPrefix     = if ($headless) { "xvfb-run -a " } else { "" }
 
 Write-Host "[LAUNCH] full_stack.launch.py  gui:=$guiArg  native_app:=$nativeArg  perception:=$perceptionArg" -ForegroundColor Cyan
 
-docker exec -it agv_dev_container bash -c `
-  "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; ros2 launch agv_bringup full_stack.launch.py gui:=$guiArg native_app:=$nativeArg rviz:=false perception:=$perceptionArg"
+docker exec -i agv_dev_container bash -c `
+  "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; $cmdPrefix ros2 launch agv_bringup full_stack.launch.py gui:=$guiArg native_app:=$nativeArg rviz:=false perception:=$perceptionArg"
