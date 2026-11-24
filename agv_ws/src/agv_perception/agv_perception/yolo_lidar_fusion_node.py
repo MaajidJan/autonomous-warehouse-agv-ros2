@@ -70,6 +70,10 @@ class YoloLidarFusionNode(Node):
         # Load Neural Network Model
         if ULTRALYTICS_AVAILABLE:
             import torch
+            try:
+                torch.set_num_threads(2)
+            except Exception:
+                pass
             self.device = 'cuda:0' if torch.cuda.is_available() else 'cpu'
             self.get_logger().info(f"Loading YOLO model weights ({weights}) on device: {self.device}...")
             try:
@@ -187,8 +191,9 @@ class YoloLidarFusionNode(Node):
             return
 
         self.frame_count += 1
-        # Run heavy neural network inference every 2nd frame (5 Hz) to keep CPU overhead minimal
-        if self.frame_count % 2 == 0 and self.model is not None:
+        # Decimate inference: 5 Hz on GPU, 2 Hz on CPU to prevent simulator freeze
+        infer_interval = 2 if ('cuda' in getattr(self, 'device', 'cpu')) else 5
+        if self.frame_count % infer_interval == 0 and self.model is not None:
             min_obstacle_dist = 99.9
             detections = []
             results = self.model.predict(cv_img, classes=[0, 2, 7], conf=self.conf_thresh, verbose=False)

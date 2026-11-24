@@ -51,7 +51,7 @@ bt_navigator:
     global_frame: map
     robot_base_frame: base_footprint
     odom_topic: /odometry/filtered
-    bt_loop_duration: 10
+    bt_loop_duration: 100
     default_server_timeout: 20
     enable_groot_monitoring: false
     plugin_lib_names:
@@ -123,9 +123,9 @@ controller_server:
     # Nav2 MPPI (Model Predictive Path Integral) Controller
     FollowPath:
       plugin: "nav2_mppi_controller::MPPIController"
-      time_steps: 30
+      time_steps: 25
       model_dt: 0.10
-      batch_size: 150
+      batch_size: 80
       vx_max: 0.65
       vx_min: -0.10
       vy_max: 0.0
@@ -292,7 +292,7 @@ planner_server:
     # Smac Planner 2D (Smooth A* Path Search on Global Grid)
     GridBased:
       plugin: "nav2_smac_planner/SmacPlanner2D"
-      tolerance: 0.20
+      tolerance: 0.50
       downsample_costmap: false
       allow_unknown: true
       max_iterations: 1000000

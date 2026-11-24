@@ -40,7 +40,7 @@ Write-Host "[OK] Container status: $status" -ForegroundColor Green
 # --- 4. Build launch args ---
 $guiArg  = if ($gui)  { "true" } else { "false" }
 $rvizArg = if ($rviz) { "true" } else { "false" }
-$cmdPrefix = if ($gui -or $rviz) { "export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; " } else { "xvfb-run -a " }
+$cmdPrefix = if ($gui -or $rviz) { "export XDG_RUNTIME_DIR=/tmp/runtime-agv ; mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv ; export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; " } else { "xvfb-run -a " }
 
 Write-Host "[LAUNCH] assignment2.launch.py  gui:=$guiArg  rviz:=$rvizArg" -ForegroundColor Cyan
 

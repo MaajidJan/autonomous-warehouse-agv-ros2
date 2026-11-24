@@ -43,11 +43,16 @@ class ArucoDockingNode(Node):
 
         # ArUco Dictionary Setup (5x5, 100 markers) with tuned adaptive thresholding for high-bay LED flicker immunity
         self.aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_100)
-        self.aruco_params = cv2.aruco.DetectorParameters()
+        if hasattr(cv2.aruco, 'DetectorParameters_create'):
+            self.aruco_params = cv2.aruco.DetectorParameters_create()
+        else:
+            self.aruco_params = cv2.aruco.DetectorParameters()
         self.aruco_params.adaptiveThreshWinSizeMin = 3
         self.aruco_params.adaptiveThreshWinSizeMax = 23
         self.aruco_params.adaptiveThreshWinSizeStep = 10
-        self.detector = cv2.aruco.ArucoDetector(self.aruco_dict, self.aruco_params)
+        self.has_detector_class = hasattr(cv2.aruco, 'ArucoDetector')
+        if self.has_detector_class:
+            self.detector = cv2.aruco.ArucoDetector(self.aruco_dict, self.aruco_params)
 
         # EMA Low-pass filter for floor vibration / concrete expansion joint shock rejection
         self.filtered_tvec = None
@@ -117,7 +122,10 @@ class ArucoDockingNode(Node):
 
         cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
         gray = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY)
-        corners, ids, _ = self.detector.detectMarkers(gray)
+        if getattr(self, 'has_detector_class', False):
+            corners, ids, _ = self.detector.detectMarkers(gray)
+        else:
+            corners, ids, _ = cv2.aruco.detectMarkers(gray, self.aruco_dict, parameters=self.aruco_params)
 
         status_msg = String()
         docked_msg = Bool()

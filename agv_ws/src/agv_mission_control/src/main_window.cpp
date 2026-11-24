@@ -798,21 +798,21 @@ void AGVMissionControlWindow::processRosEvents()
     // Autonomous Cargo Transport Mission Sequencer
     if (auto_cargo_mission_active_) {
         if (auto_cargo_step_ == 1) {
-            double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 6.5);
-            if (dist_to_st1 < 0.55 && linear_speed_ < 0.08) {
-                logEvent("Step 2/4: Arrived directly under Cargo Pod at Station 1. Engaging Electric Lift (Stroke: 80 mm)...");
+            double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 5.4);
+            if (dist_to_st1 < 0.85 && linear_speed_ < 0.12) {
+                logEvent("Step 2/4: Arrived directly at Cargo Pod Staging Bay at Station 1. Engaging Electric Lift (Stroke: 80 mm)...");
                 onRaiseLiftClicked();
                 auto_cargo_step_ = 2;
             }
         } else if (auto_cargo_step_ == 2) {
             if (cargo_status_ == "LOADED") {
-                logEvent("Step 3/4: Cargo Pod Latched (Payload: 320 kg). Transporting Payload across Warehouse to Station 3 (Packaging & Drop)...");
+                logEvent("Step 3/4: Cargo Pod Latched (Payload: 120 kg). Transporting Payload across Warehouse to Station 3 (Packaging & Drop)...");
                 dispatchToStation(2); // Station 3: Packaging & Drop
                 auto_cargo_step_ = 3;
             }
         } else if (auto_cargo_step_ == 3) {
-            double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-6.5));
-            if (dist_to_st3 < 0.55 && linear_speed_ < 0.08) {
+            double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-5.4));
+            if (dist_to_st3 < 0.85 && linear_speed_ < 0.12) {
                 logEvent("Step 4/4: Arrived at Station 3 Drop Bay. Lowering Electric Lift & Releasing Cargo Pod to Floor...");
                 onLowerLiftClicked();
                 auto_cargo_step_ = 4;
@@ -827,13 +827,13 @@ void AGVMissionControlWindow::processRosEvents()
         }
     } else if (auto_cargo_enabled_) {
         // Continuous hands-free auto handling on station arrival
-        double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 6.5);
-        if (dist_to_st1 < 0.45 && linear_speed_ < 0.06 && cargo_status_ == "EMPTY") {
-            logEvent("🤖 [AUTONOMOUS WMS] Under Pod 1 at Station 1 detected. Automatically raising electric lift deck...");
+        double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 5.4);
+        if (dist_to_st1 < 0.85 && linear_speed_ < 0.12 && cargo_status_ == "EMPTY") {
+            logEvent("🤖 [AUTONOMOUS WMS] Near Pod 1 at Station 1 detected. Automatically raising electric lift deck...");
             onRaiseLiftClicked();
         }
-        double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-6.5));
-        if (dist_to_st3 < 0.45 && linear_speed_ < 0.06 && cargo_status_ == "LOADED") {
+        double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-5.4));
+        if (dist_to_st3 < 0.85 && linear_speed_ < 0.12 && cargo_status_ == "LOADED") {
             logEvent("🤖 [AUTONOMOUS WMS] Reached Drop Bay at Station 3. Automatically lowering electric lift deck to release pod...");
             onLowerLiftClicked();
         }
