@@ -30,6 +30,14 @@
       <uri>model://ground_plane</uri>
     </include>
 
+    <!-- Ground Truth Model States Publisher for ROS 2 Verification (Eliminates CLI socket churn) -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros>
+        <namespace>/gazebo</namespace>
+      </ros>
+      <update_rate>50.0</update_rate>
+    </plugin>
+
     <!-- Outer Perimeter Boundary Walls (20 m x 20 m Facility) -->
     <!-- North Wall -->
     <model name="wall_north">
