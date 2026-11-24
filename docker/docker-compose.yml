@@ -36,8 +36,8 @@ services:
       # Host Workspace Bind Mount
       - ../agv_ws:/home/agv/agv_ws:rw
       # WSLg GUI Passthrough (X11 & Wayland)
-      - /tmp/.X11-unix:/tmp/.X11-unix:rw
-      - /mnt/wslg:/mnt/wslg:rw
+      - /mnt/host/wslg/.X11-unix:/tmp/.X11-unix:rw
+      - /mnt/host/wslg:/mnt/wslg:rw
       # WSL Direct GPU & Hardware Driver Passthrough
       - /usr/lib/wsl/lib:/usr/lib/wsl/lib:ro
       - /dev:/dev:rw

@@ -8,11 +8,14 @@
   -noApp: skip Mission Control C++ app.
 .PARAMETER noYolo
   -noYolo: skip YOLO perception node.
+.PARAMETER rviz
+  -rviz: open RViz2 navigation display.
 #>
 param(
     [switch]$headless,
     [switch]$noApp,
-    [switch]$noYolo
+    [switch]$noYolo,
+    [switch]$rviz
 )
 Set-Location D:\AGV
 
@@ -37,9 +40,10 @@ Write-Host "[OK] Container: $status" -ForegroundColor Green
 $guiArg        = if ($headless) { "false" } else { "true" }
 $nativeArg     = if ($headless -or $noApp) { "false" } else { "true" }
 $perceptionArg = if ($noYolo) { "false" } else { "true" }
+$rvizArg       = if ($rviz) { "true" } else { "false" }
 $cmdPrefix     = if ($headless) { "xvfb-run -a " } else { "" }
 
-Write-Host "[LAUNCH] full_stack.launch.py  gui:=$guiArg  native_app:=$nativeArg  perception:=$perceptionArg" -ForegroundColor Cyan
+Write-Host "[LAUNCH] full_stack.launch.py  gui:=$guiArg  native_app:=$nativeArg  perception:=$perceptionArg  rviz:=$rvizArg" -ForegroundColor Cyan
 
 docker exec -i agv_dev_container bash -c `
-  "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; $cmdPrefix ros2 launch agv_bringup full_stack.launch.py gui:=$guiArg native_app:=$nativeArg rviz:=false perception:=$perceptionArg"
+  "source /opt/ros/humble/setup.bash ; source /home/agv/agv_ws/install/setup.bash ; $cmdPrefix ros2 launch agv_bringup full_stack.launch.py gui:=$guiArg native_app:=$nativeArg rviz:=$rvizArg perception:=$perceptionArg"
