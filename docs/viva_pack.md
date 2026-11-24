@@ -139,8 +139,8 @@ In `agv_docking/agv_docking/aruco_dock_node.py` (lines 45–60 & 130–150):
 
 **Direct Technical Answer**:
 - **Gazebo Classic 11** (detected in our environment, `reports/overnight_log.md` Step 0) communicates via direct C++ shared-library plugin hooks (`gazebo_ros_pkgs`). Plugins such as `libgazebo_ros_diff_drive.so` and `libgazebo_ros_ray_sensor.so` compile directly against the ROS 2 C++ client library (`rclcpp`). They instantiate native ROS 2 publishers inside the Gazebo process space. There is **no separate bridge process**; the plugins are the bridge (`reports/ASSIGNMENT_02_REPORT.md`, Section 3).
-- **Gazebo Sim (formerly Ignition)** uses an entirely decoupled transport architecture based on Google Protocol Buffers (`gz-transport`). It possesses zero native awareness of ROS 2. Deploying on Gazebo Sim requires launching a dedicated standalone bridge node (`ros_gz_bridge`) with an explicit topic-and-type translation configuration file (`ros_gz_bridge.yaml`) mapping every Gazebo Protobuf type to its ROS 2 counterpart.
-- Attempting to launch `ros_gz_bridge` on a Gazebo Classic `.world` setup results in immediate failure due to the absence of the `gz-transport` middleware.
+- **Gazebo Sim (formerly Ignition)** uses an entirely decoupled transport architecture based on Google Protocol Buffers (`gz-transport`). It possesses zero native awareness of ROS 2. Deploying on Gazebo Sim requires launching a dedicated standalone bridge node (`ros_gz_bridge`) with an explicit topic-and-type translation configuration mapping every Gazebo Protobuf type to its ROS 2 counterpart.
+- In our **Gazebo Classic 11** implementation (`agv_sim/worlds/warehouse.world`), no separate bridge node is required: the `gazebo_ros_pkgs` plugins embed the ROS 2 executor directly into the simulation process. Attempting to launch `ros_gz_bridge` on a Gazebo Classic world setup results in immediate failure due to the absence of the `gz-transport` middleware.
 
 ---
 

@@ -1,0 +1,76 @@
+[INFO] [launch]: All log files can be found below /home/agv/.ros/log/2026-11-24-03-58-46-397618-docker-desktop-2363
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gzserver-1]: process started with pid [2365]
+[INFO] [robot_state_publisher-2]: process started with pid [2367]
+[INFO] [spawn_entity.py-3]: process started with pid [2369]
+[INFO] [static_transform_publisher-4]: process started with pid [2371]
+[static_transform_publisher-4] [33m[WARN] [1795492738.358281351] []: Old-style arguments are deprecated; see --help for new-style arguments[0m
+[static_transform_publisher-4] [0m[INFO] [1795492738.375350854] [static_map_odom_broadcaster]: Spinning until stopped - publishing transform
+[static_transform_publisher-4] translation: ('0.000000', '0.000000', '0.000000')
+[static_transform_publisher-4] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+[static_transform_publisher-4] from 'map' to 'odom'[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559651491] [robot_state_publisher]: got segment base_footprint[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559798551] [robot_state_publisher]: got segment base_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559805730] [robot_state_publisher]: got segment camera_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559809925] [robot_state_publisher]: got segment camera_optical_frame[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559813788] [robot_state_publisher]: got segment front_caster_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559817277] [robot_state_publisher]: got segment imu_frame[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559833204] [robot_state_publisher]: got segment imu_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559840176] [robot_state_publisher]: got segment laser_frame[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559844608] [robot_state_publisher]: got segment laser_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559848434] [robot_state_publisher]: got segment left_wheel_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559851995] [robot_state_publisher]: got segment lift_deck_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559855405] [robot_state_publisher]: got segment rear_caster_link[0m
+[robot_state_publisher-2] [0m[INFO] [1795492738.559858805] [robot_state_publisher]: got segment right_wheel_link[0m
+[gzserver-1] Gazebo multi-robot simulator, version 11.10.2
+[gzserver-1] Copyright (C) 2012 Open Source Robotics Foundation.
+[gzserver-1] Released under the Apache 2 License.
+[gzserver-1] http://gazebosim.org
+[gzserver-1] 
+[gzserver-1] [1;33m[Wrn] [gazebo_ros_init.cpp:178] [0m[1;33m
+[gzserver-1] #     # ####### ####### ###  #####  #######
+[gzserver-1] ##    # #     #    #     #  #     # #
+[gzserver-1] # #   # #     #    #     #  #       #
+[gzserver-1] #  #  # #     #    #     #  #       #####
+[gzserver-1] #   # # #     #    #     #  #       #
+[gzserver-1] #    ## #     #    #     #  #     # #
+[gzserver-1] #     # #######    #    ###  #####  #######
+[gzserver-1] 
+[gzserver-1] This version of Gazebo, now called Gazebo classic, reaches end-of-life
+[gzserver-1] in January 2025. Users are highly encouraged to migrate to the new Gazebo
+[gzserver-1] using our migration guides (https://gazebosim.org/docs/latest/gazebo_classic_migration?utm_source=gazebo_ros_pkgs&utm_medium=cli)
+[gzserver-1] 
+[gzserver-1] [0m[1;33m
+[gzserver-1] [0m[1;33m[0m[1;33m[0mALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+[gzserver-1] ALSA lib conf.c:5182:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+[gzserver-1] ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+[gzserver-1] ALSA lib conf.c:5182:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+[gzserver-1] ALSA lib confmisc.c:1334:(snd_func_refer) error evaluating name
+[gzserver-1] ALSA lib conf.c:5182:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+[gzserver-1] ALSA lib conf.c:5705:(snd_config_expand) Evaluate error: No such file or directory
+[gzserver-1] ALSA lib pcm.c:2664:(snd_pcm_open_noupdate) Unknown PCM default
+[gzserver-1] AL lib: (EE) ALCplaybackAlsa_open: Could not open playback device 'default': No such file or directory
+[gzserver-1] [1;31m[Err] [OpenAL.cc:84] [0m[1;31mUnable to open audio device[[0m[1;31mdefault[0m[1;31m]
+[gzserver-1]  Audio will be disabled.
+[gzserver-1] [1;32m[Msg] [0m[1;32mWaiting for master.[0m[1;32m
+[gzserver-1] [0m[1;32m[0m[1;32m[0m[1;32m[Msg] [0m[1;32mConnected to gazebo master @ [0m[1;32mhttp://127.0.0.1:11345[0m[1;32m
+[gzserver-1] [0m[1;32m[0m[1;32m[0m[1;32m[Msg] [0m[1;32mPublicized address: [0m[1;32m192.168.65.6[0m[1;32m
+[gzserver-1] [0m[1;32m[0m[1;32m[0m[1;32m[Msg] [0m[1;32mLoading world file [[0m[1;32m/home/agv/agv_ws/install/agv_sim/share/agv_sim/worlds/warehouse.world[0m[1;32m][0m[1;32m
+[spawn_entity.py-3] [0m[INFO] [1795492740.326003861] [spawn_agv_entity]: Spawn Entity started[0m
+[spawn_entity.py-3] [0m[INFO] [1795492740.326383401] [spawn_agv_entity]: Loading entity published on topic robot_description[0m
+[spawn_entity.py-3] [0m[INFO] [1795492740.332273109] [spawn_agv_entity]: Waiting for entity xml on robot_description[0m
+[spawn_entity.py-3] [0m[INFO] [1795492740.334232903] [spawn_agv_entity]: Waiting for service /spawn_entity, timeout = 30[0m
+[spawn_entity.py-3] [0m[INFO] [1795492740.334499652] [spawn_agv_entity]: Waiting for service /spawn_entity[0m
+[spawn_entity.py-3] [0m[INFO] [1795492740.348109482] [spawn_agv_entity]: Calling service /spawn_entity[0m
+[gzserver-1] [0m[1;33m[Wrn] [Event.cc:61] [0m[1;33mWarning: Deleting a connection right after creation. [0m[1;33mMake sure to save the ConnectionPtr from a Connect call
+[gzserver-1] [0m[0m[INFO] [1795492741.319990403] [agv_camera_controller]: Publishing camera info to [/camera/camera_info][0m
+[spawn_entity.py-3] [0m[INFO] [1795492741.472115189] [spawn_agv_entity]: Spawn status: SpawnEntity: Successfully spawned entity [warehouse_agv][0m
+[gzserver-1] [0m[INFO] [1795492741.593292598] [agv_diff_drive]: Wheel pair 1 separation set to [0.520000m][0m
+[gzserver-1] [0m[INFO] [1795492741.593351990] [agv_diff_drive]: Wheel pair 1 diameter set to [0.160000m][0m
+[gzserver-1] [0m[INFO] [1795492741.594012446] [agv_diff_drive]: Subscribed to [/cmd_vel][0m
+[gzserver-1] [0m[INFO] [1795492741.596386233] [agv_diff_drive]: Advertise odometry on [/odom][0m
+[gzserver-1] [0m[INFO] [1795492741.600531916] [agv_diff_drive]: Publishing odom transforms between [odom] and [base_footprint][0m
+[gzserver-1] [0m[INFO] [1795492741.600586753] [agv_diff_drive]: Publishing wheel transforms between [base_footprint], [left_wheel_joint] and [right_wheel_joint][0m
+[INFO] [spawn_entity.py-3]: process has finished cleanly [pid 2369]
+[ERROR] [gzserver-1]: process has died [pid 2365, exit code -9, cmd 'gzserver /home/agv/agv_ws/install/agv_sim/share/agv_sim/worlds/warehouse.world --verbose -slibgazebo_ros_init.so -slibgazebo_ros_factory.so -slibgazebo_ros_force_system.so'].
+[gzserver-1] [0m[1;32m[0m[1;32m[0m

@@ -1,0 +1,15 @@
+robot name is: warehouse_agv
+---------- Successfully Parsed XML ---------------
+root Link: base_footprint has 1 child(ren)
+    child(1):  base_link
+        child(1):  camera_link
+            child(1):  camera_optical_frame
+        child(2):  front_caster_link
+        child(3):  imu_link
+            child(1):  imu_frame
+        child(4):  laser_link
+            child(1):  laser_frame
+        child(5):  left_wheel_link
+        child(6):  lift_deck_link
+        child(7):  rear_caster_link
+        child(8):  right_wheel_link

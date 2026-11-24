@@ -1190,8 +1190,10 @@ def main(args=None):
     dashboard.show()
 
     exit_code = app.exec_()
-    ros_node.destroy_node()
-    rclpy.shutdown()
+    if ros_node is not None:
+        ros_node.destroy_node()
+    if rclpy.ok():
+        rclpy.shutdown()
     sys.exit(exit_code)
 
 

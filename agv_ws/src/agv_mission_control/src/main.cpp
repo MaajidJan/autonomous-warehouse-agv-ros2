@@ -19,7 +19,9 @@ int main(int argc, char **argv)
     int result = app.exec();
 
     // Clean Shutdown
-    rclcpp::shutdown();
+    if (rclcpp::ok()) {
+        rclcpp::shutdown();
+    }
     return result;
 }
 

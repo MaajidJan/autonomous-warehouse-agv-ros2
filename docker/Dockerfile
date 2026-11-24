@@ -70,19 +70,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install AI, Computer Vision, and Kinematics Python libraries
-# Using pre-compiled PyTorch wheels with CUDA 11.8/12.1 compatibility
+# Using pre-compiled PyTorch wheels with CPU/CUDA compatibility
 # Pin numpy<2 (numpy 1.26.4) to maintain ABI compatibility with ROS 2 Humble cv_bridge
 RUN pip3 install --no-cache-dir \
-    torch torchvision --index-url https://download.pytorch.org/whl/cu118 \
+    torch torchvision --index-url https://download.pytorch.org/whl/cpu \
     && pip3 install --no-cache-dir \
     "numpy==1.26.4" \
-    opencv-python-headless \
-    ultralytics \
-    onnx \
-    onnxruntime \
     transforms3d \
     scipy \
     pyyaml \
+    onnx \
+    onnxruntime \
+    && pip3 install --no-cache-dir --no-deps ultralytics \
     && pip3 install --no-cache-dir "numpy==1.26.4"
 
 # Create non-root developer user 'agv' matching typical WSL host UID (1000)

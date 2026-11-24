@@ -36,11 +36,12 @@ public:
     using GoalHandleNav = rclcpp_action::ClientGoalHandle<NavigateToPose>;
 
     explicit AGVMissionControlWindow(rclcpp::Node::SharedPtr node, QWidget *parent = nullptr);
-    ~AGVMissionControlWindow() override = default;
+    ~AGVMissionControlWindow() override;
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
     void keyReleaseEvent(QKeyEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void processRosEvents();

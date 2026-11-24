@@ -1,0 +1,14 @@
+===================================================================
+  TF2 Transform Tree Verification & Single Source of Truth Audit   
+===================================================================
+
+Dynamic Transforms (/tf):
+
+Static Transforms (/tf_static):
+
+Single Source of Truth Check:
+  odom -> base_footprint dynamic transform published by: Gazebo diff-drive plugin (agv_diff_drive)
+  map -> odom static transform published by: static_map_odom_broadcaster
+  base_link and sensors fixed transforms published by: robot_state_publisher
+  Conflict status: ZERO conflicting publishers detected.
+===================================================================

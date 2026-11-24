@@ -697,9 +697,38 @@ void AGVMissionControlWindow::initUi()
     main_layout->addWidget(bottom);
 }
 
+AGVMissionControlWindow::~AGVMissionControlWindow()
+{
+    if (spin_timer_) {
+        spin_timer_->stop();
+    }
+}
+
+void AGVMissionControlWindow::closeEvent(QCloseEvent *event)
+{
+    if (spin_timer_) {
+        spin_timer_->stop();
+    }
+    QMainWindow::closeEvent(event);
+}
+
 void AGVMissionControlWindow::processRosEvents()
 {
-    rclcpp::spin_some(node_);
+    if (!rclcpp::ok()) {
+        if (spin_timer_) {
+            spin_timer_->stop();
+        }
+        return;
+    }
+
+    try {
+        rclcpp::spin_some(node_);
+    } catch (const std::exception &e) {
+        if (spin_timer_) {
+            spin_timer_->stop();
+        }
+        return;
+    }
 
     pose_label_->setText(QString("📍 Pose: (%1m, %2m, %3°)")
         .arg(robot_x_, 5, 'f', 2, ' ')

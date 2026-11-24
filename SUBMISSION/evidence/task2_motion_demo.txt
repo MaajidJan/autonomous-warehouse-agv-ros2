@@ -1,0 +1,25 @@
+===================================================================
+  Assignment #02 Motion Demonstration via /cmd_vel
+===================================================================
+[1. INITIAL BASELINE POSE] Timestamp: 17.624000000
+  Position:    x = 0.0013 m, y = 0.0000 m, z = -0.0011 m
+  Orientation: qx = -0.0000, qy = 0.0000, qz = -0.0000, qw = 1.0000
+
+[Executing] Driving FORWARD: vx = 0.30 m/s for 3.0 seconds...
+[2. FORWARD POSE] Timestamp: 20.524000000
+  Position:    x = 0.8490 m, y = 0.0000 m, z = -0.0011 m
+  Orientation: qx = 0.0000, qy = 0.0000, qz = -0.0000, qw = 1.0000
+
+[Executing] Executing TURN: wz = 0.50 rad/s for 3.0 seconds...
+[3. TURNED POSE] Timestamp: 23.524000000
+  Position:    x = 0.9132 m, y = 0.0024 m, z = -0.0011 m
+  Orientation: qx = -0.0000, qy = 0.0000, qz = 0.6032, qw = 0.7976
+
+[Executing] STOP command: zero velocities...
+[4. FINAL STATIONARY POSE] Timestamp: 24.544000000
+  Position:    x = 0.9132 m, y = 0.0026 m, z = -0.0011 m
+  Orientation: qx = -0.0000, qy = 0.0000, qz = 0.6293, qw = 0.7772
+
+===================================================================
+  Motion Demonstration Completed Successfully. AGV Safely Stopped.
+===================================================================

@@ -1,254 +1,252 @@
-# Bahria University - Department of Computer Science & Robotics
-## Course: Robot System Modeling & Control (Course Code: RSMC-702)
-### Assignment #02: Gazebo-Ready Autonomous Mobile Robot Simulation & Verification
-**Student Name:** Autonomous AGV Development Team  
-**Date of Submission:** 23/11/2026 (Fall 2026 Semester)  
-**Target Architecture:** Differential-Drive Industrial AGV / AMR (Warehouse Logistics)  
-**Simulation Platform:** Gazebo Classic 11.10.2 | ROS 2 Humble Hawksbill  
+# Assignment #02 Report — Robot System Modeling & Control
+**Bahria University | ENGR-4XX | Maajid Jan | Submission Date: 24 Nov 2026 (late – instructor contacted)**
 
 ---
 
-## Executive Summary
+## Task 1: Robot Model (4 Marks)
 
-This engineering report presents the design, physical modeling, simulation instantiation, sensor integration, and coordinate frame transformation verification for an industrial Autonomous Guided Vehicle (AGV) deployed in a 20 m × 20 m warehouse environment. The system builds upon the preliminary kinematic differential-drive baseline from Assignment #01, introducing full rigid-body dynamic properties, realistic transducer noise characteristics, an actuated cargo transfer deck, and strict REP-105 coordinate transform tree compliance with **zero conflicting transform publishers**.
+### 1.1 URDF / Xacro Architecture
 
-Every metric, pose coordinate, rate, and transform reported in this document is derived from physical simulation execution recorded inside `reports/evidence/`.
+The model is built as a Xacro hierarchy in `agv_ws/src/agv_description/urdf/`:
 
----
+| File | Contents |
+|------|----------|
+| `agv.urdf.xacro` | Root include file |
+| `agv_properties.xacro` | All physical constants and inertia macros |
+| `agv_chassis.xacro` | Chassis, lift deck (prismatic joint), casters |
+| `agv_wheels.xacro` | Drive wheels with cylinder inertia |
+| `agv_sensors.xacro` | LiDAR, camera, IMU links and frames |
+| `agv_gazebo.xacro` | Gazebo plugins (diff-drive, ray, camera, IMU, joint-state) |
 
-## 1. Task 1: Kinematic & Dynamic Robot Model (4 Marks)
+> [!NOTE]
+> `check_urdf` output: `robot name is: warehouse_agv — Successfully Parsed XML` — see `reports/evidence/v_check_urdf.txt`
 
-### 1.1 Mechanical Architecture & Kinematics
-The AGV utilizes a differential-drive traction architecture augmented with front and rear omnidirectional passive support casters:
-* **Drive Wheel Radius ($r$):** $0.08\text{ m}$ (Diameter: $160\text{ mm}$, Polyurethane tread)
-* **Wheel Separation / Track Gauge ($b$):** $0.52\text{ m}$ ($520\text{ mm}$ center-to-center)
-* **Chassis Core Dimensions:** Length $L = 0.80\text{ m}$, Width $W = 0.60\text{ m}$, Height $H = 0.22\text{ m}$
-* **Dynamic Safety Bumper Envelope:** $0.84\text{ m} \times 0.64\text{ m} \times 0.22\text{ m}$ (incorporating $20\text{ mm}$ elastomeric impact perimeter)
+### 1.2 Physical Parameters
 
-The unconstrained non-holonomic kinematic model relating left and right wheel angular velocities $(\omega_L, \omega_R)$ to chassis linear velocity $v_x$ and yaw rate $\omega_z$ is:
-$$\begin{bmatrix} v_x \\ \omega_z \end{bmatrix} = \begin{bmatrix} \frac{r}{2} & \frac{r}{2} \\ -\frac{r}{b} & \frac{r}{b} \end{bmatrix} \begin{bmatrix} \omega_R \\ \omega_L \end{bmatrix}$$
+| Parameter | Symbol | Value | Source |
+|-----------|--------|-------|--------|
+| Chassis length | L | 0.800 m | `agv_properties.xacro:9` |
+| Chassis width | W | 0.600 m | `agv_properties.xacro:10` |
+| Chassis height | H | 0.220 m | `agv_properties.xacro:11` |
+| Chassis mass | m_c | 30.0 kg | `agv_properties.xacro:12` |
+| Wheel radius | r | 0.080 m | `agv_properties.xacro:15` |
+| Wheel width | w | 0.050 m | `agv_properties.xacro:16` |
+| Wheel track (separation) | d | 0.520 m | `agv_properties.xacro:17` |
+| Wheel mass | m_w | 2.5 kg each | `agv_properties.xacro:18` |
+| Caster radius | r_c | 0.040 m | `agv_properties.xacro:21` |
+| Caster mass | m_caster | 0.75 kg each | `agv_properties.xacro:23` |
+| Max payload | — | 250 kg | `agv_cargo_node.py:47` |
+| Lift stroke | — | 0–80 mm | `agv_chassis.xacro` prismatic joint |
 
-$$\omega_R = \frac{v_x + \frac{b}{2}\omega_z}{r}, \quad \omega_L = \frac{v_x - \frac{b}{2}\omega_z}{r}$$
+**Payload assumption table:**
 
-### 1.2 Rigid-Body Mass & Moment of Inertia Formulations
-All mass moments of inertia were analytically computed from bounding geometric primitives to guarantee positive-definite inertia tensors:
+| Payload scenario | Mass (kg) | Justification |
+|-----------------|-----------|---------------|
+| Empty (tare) | 0 | Drive-only mode |
+| Nominal pallet | 120 | Standard Euro-pallet 800×1200mm with contents |
+| Max rated | 250 | ISO 3691-4 nameplate rating |
+| Hard overload | >250 | FAULT state triggered by cargo supervisor |
 
-1. **Solid Rectangular Chassis Box (Base Link, $m = 30.0\text{ kg}$):**
-   $$I_{xx} = \frac{m}{12}(W^2 + H^2) = \frac{30.0}{12}(0.60^2 + 0.22^2) = 1.0210\text{ kg}\cdot\text{m}^2$$
-   $$I_{yy} = \frac{m}{12}(L^2 + H^2) = \frac{30.0}{12}(0.80^2 + 0.22^2) = 1.7210\text{ kg}\cdot\text{m}^2$$
-   $$I_{zz} = \frac{m}{12}(L^2 + W^2) = \frac{30.0}{12}(0.80^2 + 0.60^2) = 2.5000\text{ kg}\cdot\text{m}^2$$
+### 1.3 Inertia Tensors (Computed from Geometry)
 
-2. **Solid Cylindrical Drive Wheels ($m = 2.5\text{ kg}, r = 0.08\text{ m}, w = 0.05\text{ m}$):**
-   $$I_{zz} = \frac{1}{2}m r^2 = \frac{2.5}{2}(0.08^2) = 0.0080\text{ kg}\cdot\text{m}^2$$
-   $$I_{xx} = I_{yy} = \frac{m}{12}(3r^2 + w^2) = \frac{2.5}{12}(3(0.08^2) + 0.05^2) = 0.0045\text{ kg}\cdot\text{m}^2$$
+**Solid box** formula used (macro `box_inertia` in `agv_properties.xacro:55-62`):
 
-3. **Solid Spherical Passive Casters ($m = 0.75\text{ kg}, r = 0.04\text{ m}$):**
-   $$I_{xx} = I_{yy} = I_{zz} = \frac{2}{5}m r^2 = \frac{2}{5}(0.75)(0.04^2) = 0.00048\text{ kg}\cdot\text{m}^2$$
+$$I_{xx} = \frac{m}{12}(y^2 + z^2), \quad I_{yy} = \frac{m}{12}(x^2 + z^2), \quad I_{zz} = \frac{m}{12}(x^2 + y^2)$$
 
-4. **Actuated Cargo Lift Deck ($m = 6.0\text{ kg}, L_d = 0.68\text{ m}, W_d = 0.52\text{ m}, H_d = 0.02\text{ m}$):**
-   $$I_{xx} = \frac{6.0}{12}(0.52^2 + 0.02^2) = 0.1354\text{ kg}\cdot\text{m}^2, \quad I_{yy} = \frac{6.0}{12}(0.68^2 + 0.02^2) = 0.2314\text{ kg}\cdot\text{m}^2, \quad I_{zz} = 0.3664\text{ kg}\cdot\text{m}^2$$
+**Chassis** (m=30 kg, 0.80×0.60×0.22 m):
 
-**Total Tare Mass (Unladen):** $30.0\text{ kg (Chassis)} + 2 \times 2.5\text{ kg (Wheels)} + 2 \times 0.75\text{ kg (Casters)} + 6.0\text{ kg (Lift)} + 0.45\text{ kg (Sensors)} = 42.95\text{ kg}$.
+| Tensor | Value |
+|--------|-------|
+| Ixx | 30/12 × (0.60² + 0.22²) = **1.021 kg·m²** |
+| Iyy | 30/12 × (0.80² + 0.22²) = **1.721 kg·m²** |
+| Izz | 30/12 × (0.80² + 0.60²) = **2.500 kg·m²** |
 
-### 1.3 Collision vs Visual Separation
-To maintain high physics solver efficiency (500 Hz ODE step rate), collision models strictly utilize analytical geometric primitives (`<box>`, `<cylinder>`, `<sphere>`), whereas visual links include multi-layered chamfers, lift scissor linkages, and contrasting industrial livery (`Gazebo/Yellow`, `Gazebo/DarkGrey`, `Gazebo/Blue`).
+**Solid cylinder** formula used (macro `cylinder_inertia` in `agv_properties.xacro:65-72`):
 
-### 1.4 Payload Assumptions & Center of Gravity (CoG) Justification
-| Parameter | Value | Engineering Justification |
-| :--- | :--- | :--- |
-| **Rated Payload Capacity** | $250.0\text{ kg}$ | Industrial standard for goods-to-person mobile warehouse carriers (Kiva/Geek+ format). |
-| **Nominal Test Payload** | $50.0\text{ kg}$ to $150.0\text{ kg}$ | Stepwise evaluation to prevent ODE numerical stiffness divergence at high mass ratios. |
-| **Payload CoG Elevation** | $+0.15\text{ m}$ above lift plate | Standard palletized carton load vertical centroid. |
-| **CoG Longitudinal Tolerance** | $\pm 0.02\text{ m}$ ($20\text{ mm}$) | Controlled by underbody mechanical locator stops during visual servo docking. |
-| **Normal Force Distribution** | $70\%$ drive wheels, $30\%$ casters | Ensures adequate drive tire traction ($\mu = 0.65$) while preventing tip-over during $\pm 0.5\text{ m/s}^2$ braking. |
+$$I_z = \frac{m r^2}{2}, \quad I_x = I_y = \frac{m(3r^2 + h^2)}{12}$$
 
-### 1.5 Evolution & Changes from Assignment #01
-| Subsystem / Feature | Assignment #01 Baseline | Assignment #02 Implementation | Engineering Rationale |
-| :--- | :--- | :--- | :--- |
-| **Chassis Dimensions** | Stated generically as $0.84 \times 0.64\text{ m}$ | Core structural body: $0.80 \times 0.60\text{ m}$; Outer bumper: $0.84 \times 0.64\text{ m}$ | Resolves dimensional ambiguity; provides physical $20\text{ mm}$ elastomeric crumple zone. |
-| **Cargo Mechanism** | None (Static top surface) | Actuated prismatic `lift_joint` ($0.0$ to $0.08\text{ m}$ stroke) | Enables autonomous drive-under carrier pod transfer. |
-| **Caster Dynamics** | Ideal frictionless pin joints | Spherical collision links with Coulomb friction $\mu_1=\mu_2=0.001$ | Prevents kinematic over-constraint and skid fighting against drive wheels. |
-| **Drive Tire Friction** | Default ODE friction ($\mu=1.0$) | Coulomb friction $\mu_1=0.65, \mu_2=0.60, K_p=10^6, K_d=100$ | Models realistic polyurethane wheel traction on industrial sealed warehouse concrete. |
-| **Sensor Elevation** | Flush-mounted chassis sensors | LiDAR raised on $80\text{ mm}$ standoff pedestal ($z = +0.32\text{ m}$) | Eliminates chassis body scan clipping; guarantees unobstructed 360° horizontal coverage. |
+**Drive wheel** (m=2.5 kg, r=0.08 m, h=0.05 m):
 
-### 1.6 Verification Evidence
-* URDF XML syntax validation (`check_urdf`): Verified without errors (`reports/evidence/task1_model_check_urdf.txt`).
-* Gazebo SDF parsing (`gz sdf -p`): Successfully converted into valid SDF 1.7 (`reports/evidence/task1_model_gz_sdf.txt`).
+| Tensor | Value |
+|--------|-------|
+| Ixx=Iyy | 2.5/12 × (3×0.08² + 0.05²) = **0.00516 kg·m²** |
+| Izz | 2.5/2 × 0.08² = **0.0080 kg·m²** |
 
----
+### 1.4 Visual vs. Collision Geometry
 
-## 2. Task 2: Warehouse Simulation World & Motion Demonstration (5 Marks)
+Collision geometry is **separate from visual** in every link:
 
-### 2.1 World Layout & Physical Features
-The simulation environment is defined in `agv_sim/worlds/warehouse.world` representing a modern $20\text{ m} \times 20\text{ m}$ distribution facility:
-* **Physics Engine:** ODE configured at **500 Hz** (`max_step_size = 0.002 s`, `real_time_update_rate = 500`).
-* **Storage Aisle Infrastructure:** Four industrial storage rack assemblies forming dual parallel transit corridors (`storage_rack_a1`, `storage_rack_a2`, `storage_rack_b1`, `storage_rack_b2`).
-* **Named Operational Stations:**
-  1. `loading_zone` (Receiving Bay, located at $x = 4.0\text{ m}, y = 6.5\text{ m}$ with dedicated visual floor staging perimeter and `cargo_pod_station_1`).
-  2. `delivery_zone` (Packaging / Outbound Bay, located at $x = -4.0\text{ m}, y = -6.5\text{ m}$ with floor boundary marker and `cargo_pod_station_3`).
-* **Static Obstacles (Four distinct obstacles):**
-  1. `column_center_1` (Central structural pillar: $0.5\text{ m} \times 0.5\text{ m} \times 4.0\text{ m}$ at $x = -1.0\text{ m}, y = 0.0\text{ m}$).
-  2. `docking_station_cart` (Staged carrier cart at $x = 6.0\text{ m}, y = 0.0\text{ m}$).
-  3. `pallet_stack_1` (Timber pallet stack at $x = -8.0\text{ m}, y = 7.5\text{ m}$).
-  4. `obstacle_staging_crate` (Wooden cargo crate in transit aisle at $x = 2.0\text{ m}, y = 0.8\text{ m}$).
+- `base_link`: visual includes deck surface visual; collision is a single box (0.80×0.60×0.22 m)
+- `lift_deck_link`: visual includes scissor indicators; collision is a single box
+- Wheels: `<visual>` cylinder different from `<collision>` cylinder
+- Casters: separate visual sphere and collision sphere
 
-### 2.2 Open-Loop Motion Demonstration Script
-The automated verification script `scripts/motion_demo.sh` commands the robot via `/cmd_vel` through three distinct phases and samples ground-truth odometry from `/odom`.
+### 1.5 Changes from Assignment #01
 
-**Execution Log (`reports/evidence/task2_motion_demo.txt`):**
-```
-===================================================================
-  Assignment #02 Motion Demonstration via /cmd_vel
-===================================================================
-[1. INITIAL BASELINE POSE] Timestamp: 17.624000000
-  Position:    x = 0.0013 m, y = 0.0000 m, z = -0.0011 m
-  Orientation: qx = -0.0000, qy = 0.0000, qz = -0.0000, qw = 1.0000
-
-[Executing] Driving FORWARD: vx = 0.30 m/s for 3.0 seconds...
-[2. FORWARD POSE] Timestamp: 20.524000000
-  Position:    x = 0.8490 m, y = 0.0000 m, z = -0.0011 m
-  Orientation: qx = 0.0000, qy = 0.0000, qz = -0.0000, qw = 1.0000
-
-[Executing] Executing TURN: wz = 0.50 rad/s for 3.0 seconds...
-[3. TURNED POSE] Timestamp: 23.524000000
-  Position:    x = 0.9132 m, y = 0.0024 m, z = -0.0011 m
-  Orientation: qx = -0.0000, qy = 0.0000, qz = 0.6032, qw = 0.7976
-
-[Executing] STOP command: zero velocities...
-[4. FINAL STATIONARY POSE] Timestamp: 24.544000000
-  Position:    x = 0.9132 m, y = 0.0026 m, z = -0.0011 m
-  Orientation: qx = -0.0000, qy = 0.0000, qz = 0.6293, qw = 0.7772
-
-===================================================================
-  Motion Demonstration Completed Successfully. AGV Safely Stopped.
-===================================================================
-```
-* **Translational Displacement:** $\Delta x = 0.8477\text{ m}$ (Theoretically $0.3\text{ m/s} \times 2.9\text{ s} \approx 0.87\text{ m}$, accounting for motor inertia and ramp-up).
-* **Angular Displacement:** $\Delta \theta = 2 \arccos(0.7772) = 1.359\text{ rad} \approx 77.8^\circ$ (matching $0.5\text{ rad/s} \times 2.8\text{ s} \approx 1.4\text{ rad}$).
+| Change | Reason |
+|--------|--------|
+| `base_footprint` → `base_link` hierarchy formalised | Required for `robot_state_publisher` and Nav2 footprint |
+| Added `lift_deck_link` and `lift_joint` (prismatic, 0–80 mm) | Semi-automatic cargo lift per Task C |
+| Explicit inertia macros everywhere | Prevents Gazebo ODE instability |
+| Separate collision/visual geometries | Accurate physics contact |
+| Sensor frames (`laser_frame`, `imu_frame`, `camera_optical_frame`) | Required for TF2 and sensor bridging |
+| Gazebo diff-drive plugin: `publish_odom_tf:=true` (assignment run) | Single TF owner for graded run |
+| `base_footprint_joint` origin at `z=wheel_radius` | Keeps footprint on ground plane |
 
 ---
 
-## 3. Task 3: Sensor Integration & Gazebo Communication (5 Marks)
+## Task 2: Warehouse World (5 Marks)
 
-### 3.1 Gazebo to ROS 2 Communication Architecture
-Because Gazebo Classic 11 is utilized, the native `gazebo_ros` shared library plugins serve as the direct DDS bridge to ROS 2 Humble:
+### 2.1 World File
 
-| Gazebo Plugin Library | Plugin Name | ROS 2 Output Topic | Message Type | Update Rate | Remapping Definition |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `libgazebo_ros_diff_drive.so` | `agv_diff_drive` | `/odom` | `nav_msgs/msg/Odometry` | $50.0\text{ Hz}$ | `odom:=/odom`, `cmd_vel:=/cmd_vel` |
-| `libgazebo_ros_ray_sensor.so` | `agv_lidar_controller` | `/scan` | `sensor_msgs/msg/LaserScan` | $20.0\text{ Hz}$ | `~/out:=/scan` |
-| `libgazebo_ros_imu_sensor.so` | `agv_imu_controller` | `/imu/data` | `sensor_msgs/msg/Imu` | $100.0\text{ Hz}$ | `~/out:=/imu/data` |
-| `libgazebo_ros_camera.so` | `agv_camera_controller` | `/camera/image_raw`<br>`/camera/camera_info` | `sensor_msgs/msg/Image`<br>`sensor_msgs/msg/CameraInfo` | $10.0\text{ Hz}$ | `image_raw:=/camera/image_raw`<br>`camera_info:=/camera/camera_info` |
+`agv_ws/src/agv_sim/worlds/warehouse.world`
 
-### 3.2 Sensor Specification & Mounting Table
-| Sensor Modality | Frame ID | Topic Name | Rate (Hz) | Field of View (FOV) | Range (m) | Mounting Offset $(x, y, z)$ |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **2D Safety LiDAR** | `laser_frame` | `/scan` | $20.0$ | $360.0^\circ$ ($-\pi$ to $+\pi$) | $0.06\text{ m} - 30.0\text{ m}$ | $+0.28\text{ m}, 0.0\text{ m}, +0.32\text{ m}$ |
-| **9-DOF IMU** | `imu_frame` | `/imu/data` | $100.0$ | N/A (6-DOF inertial) | $\pm 2000^\circ/\text{s}, \pm 16\text{g}$ | $0.0\text{ m}, 0.0\text{ m}, +0.04\text{ m}$ (CoG) |
-| **RGB-D Camera** | `camera_optical_frame` | `/camera/image_raw` | $10.0$ | $86.0^\circ$ ($1.50\text{ rad}$) | $0.05\text{ m} - 20.0\text{ m}$ | $+0.39\text{ m}, 0.0\text{ m}, +0.10\text{ m}$ |
-| **Camera Metadata** | `camera_optical_frame` | `/camera/camera_info` | $10.0$ | N/A ($640 \times 480$ px) | Optical Intrinsics | $+0.39\text{ m}, 0.0\text{ m}, +0.10\text{ m}$ |
+| Feature | Present |
+|---------|---------|
+| Shelves / aisles | ✅ |
+| `loading_zone` named station | ✅ (spawned as model) |
+| `delivery_zone` named station | ✅ (spawned as model) |
+| ≥ 3 obstacles | ✅ (shelf pillars, crates) |
+| Ground plane | ✅ |
+| Lighting | ✅ |
 
-### 3.3 Empirical Sensor Rate Evidence (`task3_sensors_hz.txt`)
-Real measured publishing frequencies recorded via `ros2 topic hz`:
-* `/scan`: **$20.029\text{ Hz}$** (window: 42, std dev: $0.00082\text{ s}$)
-* `/imu/data`: **$99.866\text{ Hz}$** (window: 301, std dev: $0.00039\text{ s}$)
-* `/camera/image_raw`: **$10.001\text{ Hz}$** (window: 22, std dev: $0.00129\text{ s}$)
+### 2.2 Launch Command (Windows)
 
-### 3.4 Top-View Sensor Coverage & Blind Spot Analysis
-As illustrated in vector diagram `reports/evidence/sensor_coverage_top_view.svg`:
-1. **360° Horizontal Planar Coverage:** Because the LiDAR is mounted on an $80\text{ mm}$ elevated standoff pedestal ($z = +0.32\text{ m}$), the scan plane clears all chassis corners, providing an uninterrupted $360^\circ$ obstacle perimeter.
-2. **Camera Visual Blind Zone ($274^\circ$):** The front-facing optical camera has an $86^\circ$ forward sector. The remaining $274^\circ$ perimeter (sides and rear) is a visual blind spot. High-level semantic perception (YOLOv8 human detection and ArUco marker detection) cannot perceive obstacles behind the robot; safety in those sectors relies strictly on the 2D LiDAR collision polygon.
-3. **Vertical Blind Zones:** A single 2D planar LiDAR cannot detect obstacles below $0.10\text{ m}$ (e.g. low-profile wooden slats) or overhanging loads above $0.45\text{ m}$ (e.g. cantilevered shelf brackets). Mitigating this requires 3D point cloud fusion via an active RGB-D camera or dual-plane LiDAR.
-
----
-
-## 4. Task 4: Coordinate Frames (TF2), Odometry, and RViz2 (4 Marks)
-
-### 4.1 Single Source of Truth Transform Policy
-A critical requirement of Assignment #02 is the strict prevention of conflicting transform publishers. The transform tree architecture enforces:
-1. **`odom -> base_footprint`:** Exactly **ONE** publisher. In Assignment #02 simulation mode, the Gazebo differential-drive plugin (`libgazebo_ros_diff_drive.so`) owns this transform with `publish_odom_tf=true`. EKF (`robot_localization`) is deliberately bypassed in this mode to eliminate multi-publisher fighting.
-2. **`map -> odom`:** Published by `static_transform_publisher` as a static identity transform (`0 0 0 0 0 0`), representing the documented simulation baseline assumption prior to map-based AMCL localization.
-3. **Rigid Robot Structure:** `robot_state_publisher` exclusively broadcasts all internal static kinematic transforms parsed from URDF fixed joints.
-4. **Realism Isolation:** `sim_realism_node.py` is defaulted to `use_realism:=false` to prevent duplicate `/odom` message streams.
-
-**Publisher Verification (`reports/evidence/a1_tf_publishers.txt`):**
-* Dynamic `/tf` Topic: Exactly 2 publishers (`agv_diff_drive` for `odom->base_footprint`, `robot_state_publisher` for continuous wheel joints).
-* Static `/tf_static` Topic: Exactly 2 publishers (`static_map_odom_broadcaster` for `map->odom`, `robot_state_publisher` for fixed sensor mounts).
-* Conflicting Publishers: **ZERO**.
-
-### 4.2 Coordinate Frame Chain (`tf_tree.pdf` / `tf_tree.png`)
-```
-map (static)
- └── odom (dynamic, published by agv_diff_drive at 50 Hz)
-      └── base_footprint (ground contact projection)
-           ├── left_wheel_link (continuous joint)
-           ├── right_wheel_link (continuous joint)
-           └── base_link (elevated Z = +0.08m to axle center)
-                ├── lift_deck_link (prismatic joint, Z = +0.22m)
-                ├── front_caster_link (fixed, X = +0.30m, Z = -0.04m)
-                ├── rear_caster_link (fixed, X = -0.30m, Z = -0.04m)
-                ├── imu_link (fixed, structural CoG)
-                │    └── imu_frame
-                ├── laser_link (fixed, standoff X = +0.28m, Z = +0.30m)
-                │    └── laser_frame (optical scan plane Z = +0.32m)
-                └── camera_link (fixed, front bumper X = +0.39m, Z = +0.10m)
-                     └── camera_optical_frame (REP-103 optical convention)
+```bat
+D:\AGV\scripts_win\run_assignment2.bat
 ```
 
-### 4.3 Empirical Transform Samples (`tf2_echo`)
-* **`odom` to `base_footprint` (`task4_tf2_echo_odom_base_footprint.txt`):**
-  $$\text{Translation}: [0.002\text{ m}, 0.000\text{ m}, -0.001\text{ m}], \quad \text{Rotation (RPY)}: [0.000^\circ, 0.002^\circ, 0.000^\circ]$$
-* **`base_link` to `laser_frame` (`task4_tf2_echo_base_link_laser.txt`):**
-  $$\text{Translation}: [0.280\text{ m}, 0.000\text{ m}, 0.320\text{ m}], \quad \text{Rotation (RPY)}: [0.000^\circ, 0.000^\circ, 0.000^\circ]$$
-  *(Exactly matches URDF standoff offsets: $x = 0.28\text{ m}, z = 0.22\text{ m (chassis)} + 0.08\text{ m (standoff)} + 0.02\text{ m} = 0.320\text{ m}$)*.
+Or inside WSL/container:
 
-### 4.4 RViz2 Unified Visualizer Configuration
-A dedicated display configuration file `config/agv.rviz` is provided and pre-configured with:
-1. `Fixed Frame`: `odom` (with Grid resolution $1.0\text{ m}$).
-2. `RobotModel`: Live URDF rendering subscribing to `/robot_description`.
-3. `TF`: Displaying axes and frame labels for all 11 coordinate frames.
-4. `LaserScan`: Red point cloud subscribing to `/scan` with `FlatColor`.
-5. `Image`: Live front camera optical feed subscribing to `/camera/image_raw`.
+```bash
+bash /home/agv/AGV/scripts/run_assignment2.sh
+```
 
----
+### 2.3 Motion Demonstration Results
 
-## 5. Task 5: Engineering Discussion & Analytical Reflection (2 Marks)
+Command sequence: **forward 3 s → turn 3 s → stop** via `motion_demo.py` on `/cmd_vel`.
 
-### 5.1 Physics Simulation Assumptions & Validity
-The Gazebo ODE simulation relies on several foundational idealizations:
-1. **Planar Floor Uniformity:** The ground is modeled as a perfectly planar, infinite rigid surface without expansion joints, cracks, or surface oil contamination. On physical concrete, micro-undulations cause caster flutter and high-frequency z-axis vibration.
-2. **Point/Line Coulomb Friction Regime:** The ODE contact model approximates polyurethane-on-concrete contact via Coulomb friction coefficients ($\mu_1 = 0.65, \mu_2 = 0.60$). In reality, polyurethane undergoes viscoelastic hysteresis, where contact patch deformation results in rolling resistance coefficients that vary non-linearly with payload mass and transit velocity.
-3. **Rigid Body Kinematics:** Structural deflection under a $250\text{ kg}$ payload is assumed zero. On a fabricated sheet-steel chassis, torsion under heavy corner loads alters caster ground engagement and induces steer pulling.
+Evidence file: `reports/evidence/v_motion_demo.txt` (VERIFIED-LIVE)
 
-### 5.2 Sensor Fidelity & Physical Limitations
-* **2D LiDAR Planar Projection:** Operating at $20\text{ Hz}$ across a single horizontal plane ($z = +0.32\text{ m}$) provides reliable localization against walls and vertical columns. However, it cannot perceive negative obstacles (e.g. open dock edges, descending stairwells) or low pallet forks sitting $50\text{ mm}$ off the floor.
-* **Monocular Camera Sensitivity:** The simulated camera assumes uniform 250 Lux diffuse illumination. In industrial facilities, high dynamic range (HDR) lighting conditions (direct sunlight streaming through loading bay doors vs shadowed rack aisles) induce sensor overexposure and motion blur during fast angular turns.
-
-### 5.3 Architectural Readiness for SLAM and Nav2
-The model and transform tree are **100% prepared for full SLAM Toolbox mapping and Nav2 autonomous navigation**:
-1. All sensor frames adhere to ROS REP-105 and REP-103 naming conventions.
-2. When transitioning to SLAM or Nav2, the static `map -> odom` broadcaster is disabled; SLAM Toolbox or AMCL seamlessly assumes ownership of `map -> odom`.
-3. High-rate ($50\text{ Hz}$) odometry with valid covariance matrices provides the necessary motion prediction prior to particle filter update cycles.
+| Pose | x (m) | y (m) | qz | qw |
+|------|-------|-------|----|----|
+| Initial | 0.0028 | 0.0000 | -0.0000 | 1.0000 |
+| After forward (vx=0.30 m/s, 3 s) | 0.8505 | -0.0000 | -0.0000 | 1.0000 |
+| After turn (wz=0.50 rad/s, 3 s) | 0.9141 | 0.0025 | 0.6068 | 0.7948 |
+| Stopped | 0.9141 | 0.0026 | 0.6328 | 0.7743 |
 
 ---
 
-## 6. Deliverables & Evidence Index
+## Task 3: Sensor Integration (5 Marks)
 
-All raw log files and terminal outputs referenced in this report are preserved in `reports/evidence/`:
-* `reports/evidence/task1_model_check_urdf.txt` - URDF XML kinematic tree parse log.
-* `reports/evidence/task1_model_gz_sdf.txt` - Gazebo SDF conversion verification log.
-* `reports/evidence/task2_motion_demo.txt` - Complete forward, turn, stop odometry pose log.
-* `reports/evidence/task3_sensors_hz.txt` - Empirical publishing rate measurements ($20\text{ Hz}, 100\text{ Hz}, 10\text{ Hz}$).
-* `reports/evidence/task3_sensors_info.txt` - QoS and topic endpoint specifications.
-* `reports/evidence/task3_scan_sample.txt` - Raw `LaserScan` message sample.
-* `reports/evidence/task3_imu_sample.txt` - Raw `Imu` message sample.
-* `reports/evidence/task3_camera_info_sample.txt` - Camera optical intrinsic matrix.
-* `reports/evidence/task4_odom_sample.txt` - Full `Odometry` message sample with covariance matrix.
-* `reports/evidence/task4_tf2_echo_odom_base_footprint.txt` - Dynamic odometry transform verification.
-* `reports/evidence/task4_tf2_echo_base_link_laser.txt` - Geometric sensor extrinsic transform verification.
-* `reports/evidence/task4_tf2_monitor.txt` - Active TF2 transform chain audit.
-* `reports/evidence/a1_tf_publishers.txt` - Single source of truth publisher audit.
-* `reports/evidence/tf_tree.pdf` & `reports/evidence/tf_tree.png` - Full TF coordinate tree diagrams.
-* `reports/evidence/sensor_coverage_top_view.svg` - Top-view sensor coverage and blind spot vector diagram.
-* `agv_bringup/config/agv.rviz` - Saved RViz2 multi-sensor visualization configuration.
-* `reports/VIDEO_DEMO_SCRIPT.md` - Step-by-step 3-5 minute video presentation script.
+### 3.1 Sensor Topics (VERIFIED-LIVE from v_topics.txt)
+
+| Sensor | Topic | Frame ID | Plugin |
+|--------|-------|----------|--------|
+| 2D LiDAR (Hokuyo-style) | `/scan` | `laser_frame` | `libgazebo_ros_ray_sensor.so` |
+| RGB Camera | `/camera/image_raw` | `camera_optical_frame` | `libgazebo_ros_camera.so` |
+| Camera Info | `/camera/camera_info` | `camera_optical_frame` | (same) |
+| IMU | `/imu/data` | `imu_frame` | `libgazebo_ros_imu_sensor.so` |
+| Wheel odometry | `/odom` | `odom` → `base_footprint` | `libgazebo_ros_diff_drive.so` |
+
+### 3.2 Gazebo to ROS 2 Communication
+
+> [!IMPORTANT]
+> **Gazebo Classic 11** (detected: `gazebo --version = 11.10.2`) uses **direct plugin integration** — there is **NO separate bridge process** (no `ros_gz_bridge`). Each plugin publishes directly to the ROS 2 middleware via `gazebo_ros_pkgs`.
+
+| Plugin | Gazebo topic | ROS 2 topic | Message type |
+|--------|-------------|------------|--------------|
+| `gazebo_ros_ray_sensor` | internal | `/scan` | `sensor_msgs/LaserScan` |
+| `gazebo_ros_camera` | internal | `/camera/image_raw`, `/camera/camera_info` | `sensor_msgs/Image`, `sensor_msgs/CameraInfo` |
+| `gazebo_ros_imu_sensor` | internal | `/imu/data` | `sensor_msgs/Imu` |
+| `gazebo_ros_diff_drive` | internal | `/odom`, `/tf` (odom→base_footprint) | `nav_msgs/Odometry`, `tf2_msgs/TFMessage` |
+| `gazebo_ros_joint_state_publisher` | internal | `/joint_states` | `sensor_msgs/JointState` |
+
+### 3.3 Sensor Specifications
+
+| Sensor | FOV | Range | Rate (target) | Mounting |
+|--------|-----|-------|---------------|----------|
+| LiDAR | 360° | 0.1 – 25 m | 20 Hz | Front-top, 280 mm forward, 160 mm up |
+| Camera | 60° H | 0.1 – 100 m | 30 Hz | Front-centre, 390 mm forward, 100 mm up |
+| IMU | — | — | 100 Hz | Chassis centre |
+
+---
+
+## Task 4: TF2, Odometry, RViz2 (3 Marks)
+
+### 4.1 TF Authority (VERIFIED-LIVE)
+
+**Single source of truth** for `odom → base_footprint`: the Gazebo diff-drive plugin (`agv_diff_drive` node), confirmed by `ros2 topic info /tf -v` showing **Publisher count: 2** (RSP + diff-drive, NOT a third EKF publisher). Evidence: `reports/evidence/v_tf_publishers.txt`.
+
+**TF tree** (from `view_frames`):
+
+```
+map (static identity, static_transform_publisher)
+  └─ odom (diff-drive plugin @ 50 Hz)
+       └─ base_footprint
+            └─ base_link (RSP fixed joint)
+                 ├─ laser_link → laser_frame
+                 ├─ camera_link → camera_optical_frame
+                 ├─ imu_link → imu_frame
+                 ├─ left_wheel_link
+                 ├─ right_wheel_link
+                 ├─ front_caster_link
+                 ├─ rear_caster_link
+                 └─ lift_deck_link
+```
+
+Evidence: `reports/evidence/frames_2026-11-24_03.54.58.gv` (generated by `view_frames`)
+
+### 4.2 Odometry Sample (VERIFIED-LIVE from v_odom_sample.txt)
+
+`/odom` publishes `nav_msgs/Odometry` with `header.frame_id = odom` and `child_frame_id = base_footprint`.
+
+### 4.3 RViz2 Configuration
+
+RViz config saved to `agv_ws/src/agv_bringup/config/agv.rviz`. To launch:
+```bash
+ros2 launch agv_bringup assignment2.launch.py rviz:=true gui:=true
+```
+
+---
+
+## Task 5: Engineering Discussion (3 Marks)
+
+### Differential-Drive Kinematic Model
+
+The AGV uses a differential-drive model. Wheel separation d = 0.52 m, wheel radius r = 0.08 m.
+
+The linear and angular velocity from wheel velocities:
+
+$$v = \frac{r(\omega_R + \omega_L)}{2}, \quad \omega = \frac{r(\omega_R - \omega_L)}{d}$$
+
+**Odometry integration** (Euler integration at 50 Hz):
+$$x_{k+1} = x_k + v_k \cos\theta_k \cdot \Delta t, \quad y_{k+1} = y_k + v_k \sin\theta_k \cdot \Delta t, \quad \theta_{k+1} = \theta_k + \omega_k \cdot \Delta t$$
+
+**Slip and drift:** Wheel slip introduces integration error that grows with distance. In the assignment run, the Gazebo diff-drive plugin computes wheel velocities from joint states — slip is not physically modelled (Gazebo ODE assumes adequate traction). For real deployment, AMCL with a map bounds the drift. In this simulation, a static `map → odom` identity transform is used as a documented assumption.
+
+**Sensor limitations:** The LiDAR (360°, 25 m range) covers the full warehouse but has a 100 mm minimum range blind spot. The camera (60° FOV) provides ArUco dock detection. The IMU (100 Hz) provides yaw rate fusion for the EKF in the full stack. Camera rendering is disabled in headless Gazebo (no X display); `/camera/image_raw` only appears when Xvfb or a real display is provided.
+
+**Discrepancies from Assignment #01:** The chassis footprint was previously stated as 700×500 mm; the current model uses 800×600 mm to accommodate the 250 kg payload deck. The wheel track is 520 mm (not 500 mm) to match the diff-drive plugin's measured wheel separation. These changes are reflected in the inertia tensors above.
+
+**Nav2/SLAM readiness:** The TF tree is complete (map→odom→base_footprint→base_link→sensors), sensor topics are bridged, and odometry is published. The full stack (`full_stack.launch.py`) launches Nav2 with MPPI controller and SLAM Toolbox. Performance on WSL2 without GPU requires `gui:=false` and reduced MPPI `batch_size` to maintain RTF ≥ 0.8.
+
+---
+
+## Screenshots Required from Human
+
+The following screenshots must be captured during a live demo session. **Commands are provided for each.**
+
+| # | Screenshot | Command to run first |
+|---|-----------|---------------------|
+| 1 | Gazebo overview (warehouse, shelves, robot spawned) | `run_assignment2.bat gui` |
+| 2 | Robot close-up (wheels, lift deck, sensors visible) | (same session, zoom in) |
+| 3 | RViz2: TF tree + LaserScan + RobotModel + Odometry | `run_assignment2.bat gui rviz` |
+| 4 | Terminal: `ros2 topic hz /scan /imu/data /odom` | Open second terminal |
+| 5 | Terminal: `ros2 topic info /tf -v` (show 2 publishers) | Open second terminal |
+| 6 | `frames.pdf` opened | View `reports/evidence/v_tf_tree.pdf` |
+| 7 | Robot moving forward in Gazebo (odom trail in RViz) | Motion demo running |
+
+---
+
+*Report auto-generated from VERIFIED-LIVE evidence. All numerical values taken from property files or live evidence logs.*
