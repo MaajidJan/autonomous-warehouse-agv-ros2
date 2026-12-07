@@ -47,12 +47,27 @@ void WarehouseRadarWidget::updateAgv2Pose(double x, double y, double yaw)
     update();
 }
 
+void WarehouseRadarWidget::updateAgv3Pose(double x, double y, double yaw)
+{
+    agv3_x_ = x;
+    agv3_y_ = y;
+    agv3_yaw_ = yaw;
+    has_agv3_ = true;
+    update();
+}
+
 void WarehouseRadarWidget::updateCranePose(double x, double y, double z)
 {
     crane_x_ = x;
     crane_y_ = y;
     crane_z_ = z;
     has_crane_ = true;
+    update();
+}
+
+void WarehouseRadarWidget::updateTrafficZones(const QString &zones)
+{
+    traffic_zones_ = zones;
     update();
 }
 
@@ -281,24 +296,43 @@ void WarehouseRadarWidget::paintEvent(QPaintEvent * /*event*/)
         painter.drawText(static_cast<int>(cx) - 18, static_cast<int>(cy) - 10, QString("CRANE Z=%1m").arg(crane_z_, 0, 'f', 1));
     }
 
-    // 4.7. Live AGV-2 Autonomous Fleet Shuttle
-    if (has_agv2_) {
-        auto [a2x, a2y] = worldToScreen(agv2_x_, agv2_y_);
+    // 4.7. Directed One-Way Traffic Highway Indicators (x=+0.85 Southbound Loaded | x=-2.20 Northbound Empty)
+    {
+        auto [s1x, s1y] = worldToScreen(0.85, 5.5);
+        auto [s2x, s2y] = worldToScreen(0.85, -5.5);
+        painter.setPen(QPen(QColor(251, 146, 60, 75), 2, Qt::DashLine));
+        painter.drawLine(QPointF(s1x, s1y), QPointF(s2x, s2y));
+
+        auto [n1x, n1y] = worldToScreen(-2.20, -5.5);
+        auto [n2x, n2y] = worldToScreen(-2.20, 5.5);
+        painter.setPen(QPen(QColor(56, 189, 248, 75), 2, Qt::DashLine));
+        painter.drawLine(QPointF(n1x, n1y), QPointF(n2x, n2y));
+    }
+
+    // 4.8. Live AGV-2 (Cyan) & AGV-3 (Purple) Autonomous Fleet Shuttles
+    auto draw_shuttle = [&](double sx, double sy, double syaw, const QColor &border, const QColor &fill, const QString &lbl) {
+        auto [ax, ay] = worldToScreen(sx, sy);
         painter.save();
-        painter.translate(a2x, a2y);
-        painter.rotate(-agv2_yaw_ * 180.0 / M_PI);
+        painter.translate(ax, ay);
+        painter.rotate(-syaw * 180.0 / M_PI);
         double sc = std::min(w, h) / (world_max_ - world_min_);
         double bl = 0.80 * sc;
         double bw = 0.60 * sc;
-        painter.setPen(QPen(QColor(56, 189, 248), 2));
-        painter.setBrush(QBrush(QColor(14, 116, 144, 225)));
+        painter.setPen(QPen(border, 2));
+        painter.setBrush(QBrush(fill));
         painter.drawRoundedRect(QRectF(-bl / 2.0, -bw / 2.0, bl, bw), 4, 4);
         painter.setPen(QPen(QColor(255, 255, 255), 2));
         painter.drawLine(QPointF(-bl / 4.0, 0), QPointF(bl / 3.0, 0));
         painter.restore();
-        painter.setPen(QPen(QColor(125, 211, 252)));
+        painter.setPen(QPen(border));
         painter.setFont(QFont("Segoe UI", 7, QFont::Bold));
-        painter.drawText(static_cast<int>(a2x) + 10, static_cast<int>(a2y) - 8, "AGV-2");
+        painter.drawText(static_cast<int>(ax) + 10, static_cast<int>(ay) - 8, lbl);
+    };
+    if (has_agv2_) {
+        draw_shuttle(agv2_x_, agv2_y_, agv2_yaw_, QColor(56, 189, 248), QColor(14, 116, 144, 225), "AGV-2");
+    }
+    if (has_agv3_) {
+        draw_shuttle(agv3_x_, agv3_y_, agv3_yaw_, QColor(192, 132, 252), QColor(107, 33, 168, 225), "AGV-3");
     }
 
     // 5. Predefined Warehouse Stations

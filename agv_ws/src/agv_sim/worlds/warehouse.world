@@ -921,41 +921,43 @@
       </link>
     </model>
 
-    <!-- ==================== AGV-2 AUTONOMOUS FLEET SHUTTLE (Controlled by Fleet WMS PLC) ==================== -->
+    <!-- ==================== AGV-2 AUTONOMOUS FLEET SHUTTLE (Cyan Beacon) ==================== -->
     <model name="agv_2_shuttle">
       <static>true</static>
-      <pose>-1.5 -1.4 0.0 0 0 0</pose>
+      <pose>-2.2 -1.4 0.0 0 0 0</pose>
       <link name="link">
-        <visual name="chassis">
-          <pose>0 0 0.19 0 0 0</pose>
-          <geometry><box><size>0.80 0.60 0.22</size></box></geometry>
-          <material><ambient>0.90 0.92 0.95 1</ambient><diffuse>0.95 0.96 0.98 1</diffuse></material>
-        </visual>
-        <visual name="bumper_band">
-          <pose>0 0 0.12 0 0 0</pose>
-          <geometry><box><size>0.82 0.62 0.04</size></box></geometry>
-          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material>
-        </visual>
-        <visual name="roller_bed">
-          <pose>0 0 0.31 0 0 0</pose>
-          <geometry><box><size>0.72 0.54 0.04</size></box></geometry>
-          <material><ambient>0.20 0.22 0.26 1</ambient><diffuse>0.28 0.30 0.34 1</diffuse></material>
-        </visual>
-        <visual name="rail_l">
-          <pose>0 0.27 0.34 0 0 0</pose>
-          <geometry><box><size>0.74 0.03 0.05</size></box></geometry>
-          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material>
-        </visual>
-        <visual name="rail_r">
-          <pose>0 -0.27 0.34 0 0 0</pose>
-          <geometry><box><size>0.74 0.03 0.05</size></box></geometry>
-          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material>
-        </visual>
-        <visual name="fleet_beacon">
-          <pose>0.28 0 0.42 0 0 0</pose>
-          <geometry><cylinder><radius>0.045</radius><length>0.08</length></cylinder></geometry>
-          <material><ambient>0.0 0.85 1.0 1</ambient><diffuse>0.0 0.95 1.0 1</diffuse></material>
-        </visual>
+        <visual name="chassis"><pose>0 0 0.19 0 0 0</pose><geometry><box><size>0.80 0.60 0.22</size></box></geometry>
+          <material><ambient>0.90 0.92 0.95 1</ambient><diffuse>0.95 0.96 0.98 1</diffuse></material></visual>
+        <visual name="bumper_band"><pose>0 0 0.12 0 0 0</pose><geometry><box><size>0.82 0.62 0.04</size></box></geometry>
+          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material></visual>
+        <visual name="roller_bed"><pose>0 0 0.31 0 0 0</pose><geometry><box><size>0.72 0.54 0.04</size></box></geometry>
+          <material><ambient>0.20 0.22 0.26 1</ambient><diffuse>0.28 0.30 0.34 1</diffuse></material></visual>
+        <visual name="rail_l"><pose>0 0.27 0.34 0 0 0</pose><geometry><box><size>0.74 0.03 0.05</size></box></geometry>
+          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material></visual>
+        <visual name="rail_r"><pose>0 -0.27 0.34 0 0 0</pose><geometry><box><size>0.74 0.03 0.05</size></box></geometry>
+          <material><ambient>0.05 0.58 0.82 1</ambient><diffuse>0.08 0.68 0.95 1</diffuse></material></visual>
+        <visual name="fleet_beacon"><pose>0.28 0 0.42 0 0 0</pose><geometry><cylinder><radius>0.045</radius><length>0.08</length></cylinder></geometry>
+          <material><ambient>0.0 0.85 1.0 1</ambient><diffuse>0.0 0.95 1.0 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- ==================== AGV-3 AUTONOMOUS FLEET SHUTTLE (Purple Beacon) ==================== -->
+    <model name="agv_3_shuttle">
+      <static>true</static>
+      <pose>-2.2 1.4 0.0 0 0 0</pose>
+      <link name="link">
+        <visual name="chassis"><pose>0 0 0.19 0 0 0</pose><geometry><box><size>0.80 0.60 0.22</size></box></geometry>
+          <material><ambient>0.90 0.92 0.95 1</ambient><diffuse>0.95 0.96 0.98 1</diffuse></material></visual>
+        <visual name="bumper_band"><pose>0 0 0.12 0 0 0</pose><geometry><box><size>0.82 0.62 0.04</size></box></geometry>
+          <material><ambient>0.55 0.22 0.85 1</ambient><diffuse>0.68 0.30 0.95 1</diffuse></material></visual>
+        <visual name="roller_bed"><pose>0 0 0.31 0 0 0</pose><geometry><box><size>0.72 0.54 0.04</size></box></geometry>
+          <material><ambient>0.20 0.22 0.26 1</ambient><diffuse>0.28 0.30 0.34 1</diffuse></material></visual>
+        <visual name="rail_l"><pose>0 0.27 0.34 0 0 0</pose><geometry><box><size>0.74 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.22 0.85 1</ambient><diffuse>0.68 0.30 0.95 1</diffuse></material></visual>
+        <visual name="rail_r"><pose>0 -0.27 0.34 0 0 0</pose><geometry><box><size>0.74 0.03 0.05</size></box></geometry>
+          <material><ambient>0.55 0.22 0.85 1</ambient><diffuse>0.68 0.30 0.95 1</diffuse></material></visual>
+        <visual name="fleet_beacon"><pose>0.28 0 0.42 0 0 0</pose><geometry><cylinder><radius>0.045</radius><length>0.08</length></cylinder></geometry>
+          <material><ambient>0.75 0.35 1.0 1</ambient><diffuse>0.85 0.45 1.0 1</diffuse></material></visual>
       </link>
     </model>
 

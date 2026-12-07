@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
-Unified Multi-Machine Warehouse Automation PLC:
-  1. Autonomous AS/RS High-Bay Stacker Crane (asrs_crane_mast + asrs_crane_carriage):
-     Retrieves wrapped pallets directly off the North High-Bay Rack shelves and deposits
-     them onto the Inbound Roller Conveyor.
-  2. Inbound & Outbound Motorized Roller Conveyors:
-     Advances queued pallets to the AGV transfer edge and carries dropped pallets away
-     down the Outbound belt so ports never block.
-  3. AGV-2 Autonomous Fleet Shuttle (agv_2_shuttle):
-     Executes continuous pick-and-drop warehouse loops with real-time collision yielding
-     against AGV-1 (warehouse_agv).
-  4. AGV-1 Synchronized Roller Handshake (/agv/cargo_cmd: LOAD / UNLOAD).
+Research-Backed Multi-AGV Zone-Reservation Traffic Manager & 8-Stage AS/RS Crane PLC:
+  1. Directed One-Way Warehouse Traffic Ring:
+     - Loaded Southbound Express Lane (x = +0.85)
+     - Empty Northbound Return Lane  (x = -2.20)
+     Eliminates head-on single-aisle deadlocks structurally.
+  2. Mutual-Exclusion Zone Reservation Table (INBOUND_PORT, OUTBOUND_PORT):
+     Priority rule: Loaded AGV > Earlier Wait Timestamp (anti-starvation) > ID Tie-Breaker (AGV1 > AGV2 > AGV3).
+     Waiting shuttles hold at staging points until lock is released.
+  3. Forward Safety Cone Proximity Yielding (1.45 m):
+     Prevents rear-end or intersection collisions between AGV-1, AGV-2, and AGV-3.
+  4. Accurate 8-Stage Orthogonal AS/RS High-Bay Stacker Crane:
+     ALIGN_X -> ALIGN_Z -> EXTEND_SHELF -> LIFT_OFF_BEAM -> RETRACT_SHELF ->
+     TRAVEL_CONVEYOR -> EXTEND_CONVEYOR -> RETRACT_HOME (zero rack beam clipping).
 """
 import math
 import time
@@ -30,18 +32,78 @@ OUTBOUND_DISPATCH_X = -7.35
 OUTBOUND_Y = -6.50
 ROLLER_Z = 0.34
 DOCK_TOLERANCE_M = 1.05
-TRANSFER_DURATION_S = 1.6
-BELT_SPEED_MPS = 0.85
+TRANSFER_DURATION_S = 1.5
+BELT_SPEED_MPS = 0.90
 
 SHELF_SLOTS = [
     (3.00, 3.60, 1.72),
     (5.00, 3.60, 2.72),
 ]
 
-AGV2_HOME = (-1.50, -1.40, 0.0)
-AGV2_TO_INBOUND = [(-1.50, -1.40), (0.80, -1.40), (0.80, 6.50), (3.85, 6.50)]
-AGV2_TO_OUTBOUND = [(0.80, 6.50), (0.80, -6.50), (-3.85, -6.50)]
-AGV2_TO_HOME = [(0.80, -6.50), (0.80, -1.40), (-1.50, -1.40)]
+# Directed One-Way Traffic Ring Waypoints
+LANE_NORTH_RETURN_X = -2.20
+LANE_SOUTH_LOADED_X = 0.85
+
+ROBOT_PRIORITY = {"AGV1": 1, "AGV2": 2, "AGV3": 3}
+
+
+class ZoneReservationManager:
+    """Mutex reservation table for shared conveyor ports with anti-starvation priority."""
+    def __init__(self):
+        self.owners = {"INBOUND_PORT": None, "OUTBOUND_PORT": None}
+        self.waiters = {"INBOUND_PORT": {}, "OUTBOUND_PORT": {}}  # robot -> (req_time, is_loaded)
+
+    def acquire(self, zone: str, robot: str, is_loaded: bool) -> bool:
+        if self.owners[zone] == robot:
+            self.waiters[zone].pop(robot, None)
+            return True
+        if robot not in self.waiters[zone]:
+            self.waiters[zone][robot] = (time.time(), is_loaded)
+        else:
+            req_t, _ = self.waiters[zone][robot]
+            self.waiters[zone][robot] = (req_t, is_loaded)
+
+        if self.owners[zone] is None:
+            # Select highest-priority waiter: Loaded > Earlier Arrival > Robot ID
+            winner = min(
+                self.waiters[zone].keys(),
+                key=lambda r: (0 if self.waiters[zone][r][1] else 1, self.waiters[zone][r][0], ROBOT_PRIORITY.get(r, 99))
+            )
+            if winner == robot:
+                self.owners[zone] = robot
+                self.waiters[zone].pop(robot, None)
+                return True
+        return False
+
+    def release(self, zone: str, robot: str):
+        if self.owners[zone] == robot:
+            self.owners[zone] = None
+        self.waiters[zone].pop(robot, None)
+
+    def force_owner(self, zone: str, robot: str):
+        if self.owners[zone] is None:
+            self.owners[zone] = robot
+
+    def summary(self) -> str:
+        in_o = self.owners["INBOUND_PORT"] or "FREE"
+        out_o = self.owners["OUTBOUND_PORT"] or "FREE"
+        return f"INBOUND:{in_o} | OUTBOUND:{out_o}"
+
+
+class FleetShuttle:
+    def __init__(self, robot_id: str, model_name: str, home_xy: tuple, speed: float = 0.95):
+        self.id = robot_id
+        self.model = model_name
+        self.home_xy = home_xy
+        self.x, self.y, self.yaw = home_xy[0], home_xy[1], 0.0
+        self.speed = speed
+        self.mode = "IDLE"      # IDLE, AUTO_LOOP, GOING_HOME
+        self.phase = "IDLE"     # TO_IN_STAGE, WAIT_IN_LOCK, DOCK_IN, PICKING, TO_OUT_STAGE, WAIT_OUT_LOCK, DOCK_OUT, DROPPING, RETURNING
+        self.paused = False
+        self.waypoints = []
+        self.wp_idx = 0
+        self.pallet = None
+        self.status_text = "IDLE"
 
 
 class StationConveyorPLC(Node):
@@ -49,44 +111,45 @@ class StationConveyorPLC(Node):
         super().__init__('station_conveyor_plc')
         self.set_state_cli = self.create_client(SetEntityState, '/gazebo/set_entity_state')
 
+        self.traffic = ZoneReservationManager()
+
         # AGV-1 live pose from Gazebo
         self.agv1_x, self.agv1_y, self.agv1_yaw = 0.0, 0.0, 0.0
         self.has_agv1 = False
+        self.agv1_pallet = None
 
-        # 4 Pallets: 2 staged on Inbound Conveyor, 2 staged on High-Bay Shelf for AS/RS Crane
+        # Autonomous Fleet Shuttles (AGV-2 Cyan & AGV-3 Purple)
+        self.shuttles = {
+            "AGV2": FleetShuttle("AGV2", "agv_2_shuttle", (-2.20, -1.40), speed=0.95),
+            "AGV3": FleetShuttle("AGV3", "agv_3_shuttle", (-2.20, 1.40), speed=0.90),
+        }
+
+        # 4 Pallets: 2 on Inbound Conveyor, 2 on High-Bay Shelf for 8-Stage AS/RS Crane
         self.pallets = [
             {"name": "transfer_pallet_1", "state": "INBOUND", "slot": 0, "x": 5.05, "y": INBOUND_Y, "z": ROLLER_Z},
             {"name": "transfer_pallet_2", "state": "INBOUND", "slot": 1, "x": 6.15, "y": INBOUND_Y, "z": ROLLER_Z},
             {"name": "transfer_pallet_3", "state": "SHELF",   "slot": 0, "x": 3.00, "y": 3.60,      "z": 1.72},
             {"name": "transfer_pallet_4", "state": "SHELF",   "slot": 1, "x": 5.00, "y": 3.60,      "z": 2.72},
         ]
-        self.agv1_pallet = None
-        self.agv2_pallet = None
-        self.transfer_active = None  # {pallet, robot, mode, t0, start_xy}
+        self.transfer_active = None
         self.completed_count = 0
 
-        # AS/RS High-Bay Stacker Crane state
+        # 8-Stage Orthogonal AS/RS High-Bay Stacker Crane
         self.crane_x = 7.25
         self.crane_y = 4.85
         self.crane_z = 1.20
         self.crane_auto = True
-        self.crane_state = "IDLE"   # IDLE, TO_SHELF, PICK_SHELF, TO_CONVEYOR, PLACE_CONVEYOR
+        self.crane_state = "IDLE"
         self.crane_pallet = None
-
-        # AGV-2 Fleet Shuttle state
-        self.agv2_x, self.agv2_y, self.agv2_yaw = AGV2_HOME
-        self.agv2_mode = "IDLE"     # IDLE, AUTO_LOOP, GOING_HOME
-        self.agv2_phase = "IDLE"    # TO_INBOUND, PICKING, TO_OUTBOUND, DROPPING, RETURNING
-        self.agv2_paused = False
-        self.agv2_waypoints = []
-        self.agv2_wp_idx = 0
-        self.agv2_speed = 0.90
+        self.crane_target_z = 1.20
 
         # Subscriptions
         self.create_subscription(ModelStates, '/gazebo/model_states', self._model_states_cb, 10)
         self.create_subscription(String, '/agv/cargo_cmd', self._agv1_cmd_cb, 10)
         self.create_subscription(String, '/asrs/cmd', self._asrs_cmd_cb, 10)
-        self.create_subscription(String, '/agv2/cmd', self._agv2_cmd_cb, 10)
+        self.create_subscription(String, '/agv2/cmd', lambda m: self._fleet_cmd_cb("AGV2", m), 10)
+        self.create_subscription(String, '/agv3/cmd', lambda m: self._fleet_cmd_cb("AGV3", m), 10)
+        self.create_subscription(String, '/fleet/cmd', lambda m: self._fleet_cmd_cb("ALL", m), 10)
 
         # Publishers
         self.cargo_status_pub = self.create_publisher(String, '/agv/cargo_status', 10)
@@ -98,11 +161,13 @@ class StationConveyorPLC(Node):
         self.asrs_pose_pub = self.create_publisher(Pose2D, '/asrs/pose', 10)
         self.agv2_state_pub = self.create_publisher(String, '/agv2/state', 10)
         self.agv2_pose_pub = self.create_publisher(Pose2D, '/agv2/pose', 10)
+        self.agv3_state_pub = self.create_publisher(String, '/agv3/state', 10)
+        self.agv3_pose_pub = self.create_publisher(Pose2D, '/agv3/pose', 10)
+        self.traffic_zones_pub = self.create_publisher(String, '/fleet/traffic_zones', 10)
         self.completed_pub = self.create_publisher(Int32, '/wms/completed_pallets', 10)
 
-        # 20 Hz unified PLC tick (fast & lightweight)
         self.create_timer(0.05, self._plc_tick)
-        self.get_logger().info("Unified Warehouse PLC Ready: AS/RS Crane + Conveyors + AGV-1 & AGV-2 Fleet.")
+        self.get_logger().info("Zone-Reservation 3-AGV Traffic Manager & 8-Stage AS/RS Crane PLC Ready.")
 
     def _model_states_cb(self, msg: ModelStates):
         for i, name in enumerate(msg.name):
@@ -145,37 +210,40 @@ class StationConveyorPLC(Node):
             self.crane_auto = True
         elif cmd == "AUTO_OFF":
             self.crane_auto = False
-        elif cmd == "HOME":
-            self.crane_auto = False
-            self.crane_state = "IDLE"
-            self.crane_pallet = None
 
-    def _agv2_cmd_cb(self, msg: String):
+    def _fleet_cmd_cb(self, target: str, msg: String):
         cmd = msg.data.strip().upper()
-        if cmd in ("START_LOOP", "START"):
-            self.agv2_paused = False
-            self.agv2_mode = "AUTO_LOOP"
-            if self.agv2_phase == "IDLE":
-                self.agv2_phase = "TO_INBOUND"
-                self.agv2_waypoints = list(AGV2_TO_INBOUND)
-                self.agv2_wp_idx = 0
-            self.get_logger().info("[FLEET] AGV-2 Auto-Loop STARTED.")
-        elif cmd == "PAUSE":
-            self.agv2_paused = not self.agv2_paused
-            self.get_logger().info(f"[FLEET] AGV-2 Paused={self.agv2_paused}")
-        elif cmd == "HOME":
-            self.agv2_paused = False
-            self.agv2_mode = "GOING_HOME"
-            self.agv2_phase = "RETURNING"
-            self.agv2_waypoints = list(AGV2_TO_HOME)
-            self.agv2_wp_idx = 0
-            self.get_logger().info("[FLEET] AGV-2 Returning to Standby Home.")
+        targets = list(self.shuttles.values()) if target == "ALL" else [self.shuttles[target]]
+        for sh in targets:
+            if cmd in ("START_LOOP", "START"):
+                sh.paused = False
+                sh.mode = "AUTO_LOOP"
+                if sh.phase == "IDLE":
+                    sh.phase = "TO_IN_STAGE"
+                    sh.waypoints = [(LANE_NORTH_RETURN_X, sh.y), (LANE_NORTH_RETURN_X, 6.50), (1.80, 6.50)]
+                    sh.wp_idx = 0
+            elif cmd == "PAUSE":
+                sh.paused = not sh.paused
+            elif cmd == "HOME":
+                sh.paused = False
+                sh.mode = "GOING_HOME"
+                self.traffic.release("INBOUND_PORT", sh.id)
+                self.traffic.release("OUTBOUND_PORT", sh.id)
+                sh.phase = "RETURNING"
+                sh.waypoints = [(LANE_NORTH_RETURN_X, sh.y), sh.home_xy]
+                sh.wp_idx = 0
+
+    def _get_robot_pose(self, robot: str):
+        if robot == "AGV1":
+            return self.agv1_x, self.agv1_y, self.agv1_yaw
+        sh = self.shuttles[robot]
+        return sh.x, sh.y, sh.yaw
 
     def _start_transfer(self, robot: str, mode: str) -> bool:
         if self.transfer_active is not None:
             return False
-        rx, ry = (self.agv1_x, self.agv1_y) if robot == "AGV1" else (self.agv2_x, self.agv2_y)
-        carried = self.agv1_pallet if robot == "AGV1" else self.agv2_pallet
+        rx, ry, _ = self._get_robot_pose(robot)
+        carried = self.agv1_pallet if robot == "AGV1" else self.shuttles[robot].pallet
 
         if mode == "IN":
             if carried is not None:
@@ -196,7 +264,7 @@ class StationConveyorPLC(Node):
             if robot == "AGV1":
                 self.agv1_pallet = None
             else:
-                self.agv2_pallet = None
+                self.shuttles[robot].pallet = None
             carried["state"] = "TRANSFERRING_OUT"
             self.transfer_active = {"pallet": carried, "robot": robot, "mode": "OUT", "t0": time.time(), "start_xy": (rx, ry)}
             return True
@@ -210,22 +278,20 @@ class StationConveyorPLC(Node):
     def _trigger_crane_retrieve(self):
         if self.crane_state != "IDLE":
             return
-        inbound_count = sum(1 for p in self.pallets if p["state"] == "INBOUND")
-        if inbound_count >= 3:
+        if sum(1 for p in self.pallets if p["state"] == "INBOUND") >= 3:
             return
         shelf_pal = next((p for p in self.pallets if p["state"] == "SHELF"), None)
         if shelf_pal is None:
             return
         self.crane_pallet = shelf_pal
-        self.crane_state = "TO_SHELF"
-        self.get_logger().info(f"[AS/RS CRANE] Retrieving {shelf_pal['name']} from High-Bay Shelf ({shelf_pal['x']:.1f}, {shelf_pal['z']:.1f}m) -> Inbound Conveyor...")
+        self.crane_target_z = shelf_pal["z"]
+        self.crane_state = "ALIGN_X"
+        self.get_logger().info(f"[AS/RS 8-STAGE] Aligning X={shelf_pal['x']:.2f}m, Z={shelf_pal['z']:.2f}m for {shelf_pal['name']}")
 
-    def _step_crane(self, dt: float):
+    def _step_crane_8stage(self, dt: float):
         if self.crane_state == "IDLE":
-            if self.crane_auto:
-                inbound_count = sum(1 for p in self.pallets if p["state"] == "INBOUND")
-                if inbound_count < 2:
-                    self._trigger_crane_retrieve()
+            if self.crane_auto and sum(1 for p in self.pallets if p["state"] == "INBOUND") < 2:
+                self._trigger_crane_retrieve()
             return
 
         pal = self.crane_pallet
@@ -233,101 +299,209 @@ class StationConveyorPLC(Node):
             self.crane_state = "IDLE"
             return
 
-        def move_toward(cur, tgt, speed):
-            diff = tgt - cur
-            if abs(diff) <= speed * dt:
+        def step_axis(cur, tgt, spd):
+            d = tgt - cur
+            if abs(d) <= spd * dt:
                 return tgt, True
-            return cur + math.copysign(speed * dt, diff), False
+            return cur + math.copysign(spd * dt, d), False
 
-        if self.crane_state == "TO_SHELF":
-            self.crane_x, dx_ok = move_toward(self.crane_x, pal["x"], 2.2)
-            self.crane_z, dz_ok = move_toward(self.crane_z, pal["z"], 1.4)
-            self.crane_y, dy_ok = move_toward(self.crane_y, 4.55, 1.2)
-            if dx_ok and dz_ok and dy_ok:
+        # Strict orthogonal 8-stage AS/RS kinematics (zero diagonal rack beam clipping!)
+        if self.crane_state == "ALIGN_X":
+            self.crane_x, ok = step_axis(self.crane_x, pal["x"], 2.4)
+            if ok:
+                self.crane_state = "ALIGN_Z"
+        elif self.crane_state == "ALIGN_Z":
+            self.crane_z, ok = step_axis(self.crane_z, self.crane_target_z - 0.04, 1.5)
+            if ok:
+                self.crane_state = "EXTEND_SHELF"
+        elif self.crane_state == "EXTEND_SHELF":
+            self.crane_y, ok = step_axis(self.crane_y, 3.60, 1.3)
+            if ok:
                 pal["state"] = "CRANE_CARRIED"
-                self.crane_state = "TO_CONVEYOR"
-        elif self.crane_state == "TO_CONVEYOR":
-            self.crane_x, dx_ok = move_toward(self.crane_x, INBOUND_SLOTS_X[-1], 2.2)
-            self.crane_z, dz_ok = move_toward(self.crane_z, ROLLER_Z, 1.4)
-            self.crane_y, dy_ok = move_toward(self.crane_y, 5.90, 1.2)
-            pal["x"], pal["y"], pal["z"] = self.crane_x, self.crane_y + 0.30, self.crane_z
+                self.crane_state = "LIFT_OFF_BEAM"
+        elif self.crane_state == "LIFT_OFF_BEAM":
+            self.crane_z, ok = step_axis(self.crane_z, self.crane_target_z + 0.10, 0.8)
+            pal["z"] = self.crane_z + 0.04
             self._set_entity(pal["name"], pal["x"], pal["y"], pal["z"], 0.0)
-            if dx_ok and dz_ok and dy_ok:
+            if ok:
+                self.crane_state = "RETRACT_SHELF"
+        elif self.crane_state == "RETRACT_SHELF":
+            self.crane_y, ok = step_axis(self.crane_y, 4.85, 1.3)
+            pal["y"] = self.crane_y
+            self._set_entity(pal["name"], pal["x"], pal["y"], pal["z"], 0.0)
+            if ok:
+                self.crane_state = "TRAVEL_CONVEYOR"
+        elif self.crane_state == "TRAVEL_CONVEYOR":
+            self.crane_x, okx = step_axis(self.crane_x, INBOUND_SLOTS_X[-1], 2.4)
+            self.crane_z, okz = step_axis(self.crane_z, ROLLER_Z + 0.10, 1.5)
+            pal["x"], pal["y"], pal["z"] = self.crane_x, self.crane_y, self.crane_z
+            self._set_entity(pal["name"], pal["x"], pal["y"], pal["z"], 0.0)
+            if okx and okz:
+                self.crane_state = "EXTEND_CONVEYOR"
+        elif self.crane_state == "EXTEND_CONVEYOR":
+            self.crane_y, oky = step_axis(self.crane_y, INBOUND_Y, 1.3)
+            if oky:
+                self.crane_z, okz = step_axis(self.crane_z, ROLLER_Z, 0.8)
+            else:
+                okz = False
+            pal["x"], pal["y"], pal["z"] = self.crane_x, self.crane_y, self.crane_z
+            self._set_entity(pal["name"], pal["x"], pal["y"], pal["z"], 0.0)
+            if oky and okz:
                 pal["state"] = "INBOUND"
                 pal["x"], pal["y"], pal["z"] = INBOUND_SLOTS_X[-1], INBOUND_Y, ROLLER_Z
                 self._set_entity(pal["name"], pal["x"], pal["y"], pal["z"], 0.0)
                 self._advance_inbound_queue()
-                self.get_logger().info(f"[AS/RS CRANE] Placed {pal['name']} onto Inbound Conveyor! Advancing to AGV pickup edge.")
                 self.crane_pallet = None
-                self.crane_state = "RETRACT"
-        elif self.crane_state == "RETRACT":
-            self.crane_y, dy_ok = move_toward(self.crane_y, 4.85, 1.4)
-            self.crane_z, dz_ok = move_toward(self.crane_z, 1.20, 1.4)
-            if dy_ok and dz_ok:
+                self.crane_state = "RETRACT_HOME"
+        elif self.crane_state == "RETRACT_HOME":
+            self.crane_y, oky = step_axis(self.crane_y, 4.85, 1.5)
+            self.crane_z, okz = step_axis(self.crane_z, 1.20, 1.4)
+            if oky and okz:
                 self.crane_state = "IDLE"
 
         self._set_entity("asrs_crane_mast", self.crane_x, 4.55, 0.0, 0.0)
         self._set_entity("asrs_crane_carriage", self.crane_x, self.crane_y, self.crane_z, 0.0)
 
-    def _step_agv2(self, dt: float):
-        if self.agv2_paused or self.agv2_mode == "IDLE":
+    def _check_forward_peer_collision(self, sh: FleetShuttle, tx: float, ty: float) -> str:
+        """Forward 1.45m safety cone check against ALL peer AGVs (AGV-1, AGV-2, AGV-3)."""
+        dx_t, dy_t = tx - sh.x, ty - sh.y
+        norm = max(1e-4, math.hypot(dx_t, dy_t))
+        ux, uy = dx_t / norm, dy_t / norm
+
+        peers = [("AGV1", self.agv1_x, self.agv1_y)] if self.has_agv1 else []
+        for oid, other in self.shuttles.items():
+            if oid != sh.id:
+                peers.append((oid, other.x, other.y))
+
+        for pid, px, py in peers:
+            vx, vy = px - sh.x, py - sh.y
+            dist = math.hypot(vx, vy)
+            if dist < 1.45:
+                fwd_proj = (vx * ux + vy * uy) / max(1e-4, dist)
+                if fwd_proj > 0.25 or dist < 0.95:
+                    return pid
+        return ""
+
+    def _step_shuttle(self, sh: FleetShuttle, dt: float):
+        if sh.paused:
+            sh.status_text = "PAUSED"
             return
-        # Collision-avoidance yield if AGV-1 is close
-        if self.has_agv1 and math.hypot(self.agv2_x - self.agv1_x, self.agv2_y - self.agv1_y) < 1.45:
+        if sh.mode == "IDLE":
+            sh.status_text = "IDLE"
             return
 
-        if self.agv2_phase in ("TO_INBOUND", "TO_OUTBOUND", "RETURNING"):
-            if self.agv2_wp_idx < len(self.agv2_waypoints):
-                tx, ty = self.agv2_waypoints[self.agv2_wp_idx]
-                dx, dy = tx - self.agv2_x, ty - self.agv2_y
+        # 1. Waypoint following with forward safety cone yielding
+        if sh.phase in ("TO_IN_STAGE", "DOCK_IN", "TO_OUT_STAGE", "DOCK_OUT", "RETURNING"):
+            if sh.wp_idx < len(sh.waypoints):
+                tx, ty = sh.waypoints[sh.wp_idx]
+                blocker = self._check_forward_peer_collision(sh, tx, ty)
+                if blocker:
+                    sh.status_text = f"YIELDING_TO_{blocker}"
+                    return
+                dx, dy = tx - sh.x, ty - sh.y
                 dist = math.hypot(dx, dy)
                 if dist < 0.08:
-                    self.agv2_x, self.agv2_y = tx, ty
-                    self.agv2_wp_idx += 1
+                    sh.x, sh.y = tx, ty
+                    sh.wp_idx += 1
                 else:
-                    self.agv2_yaw = math.atan2(dy, dx)
-                    step = min(dist, self.agv2_speed * dt)
-                    self.agv2_x += step * math.cos(self.agv2_yaw)
-                    self.agv2_y += step * math.sin(self.agv2_yaw)
-                self._set_entity("agv_2_shuttle", self.agv2_x, self.agv2_y, 0.0, self.agv2_yaw)
+                    sh.yaw = math.atan2(dy, dx)
+                    step = min(dist, sh.speed * dt)
+                    sh.x += step * math.cos(sh.yaw)
+                    sh.y += step * math.sin(sh.yaw)
+                self._set_entity(sh.model, sh.x, sh.y, 0.0, sh.yaw)
+                sh.status_text = sh.phase
+                return
+
+            # Reached end of current leg
+            if sh.phase == "TO_IN_STAGE":
+                sh.phase = "WAIT_IN_LOCK"
+            elif sh.phase == "DOCK_IN":
+                sh.yaw = 0.0
+                self._set_entity(sh.model, sh.x, sh.y, 0.0, 0.0)
+                if self._start_transfer(sh.id, "IN"):
+                    sh.phase = "PICKING"
+                    sh.status_text = "PICKING_PALLET"
+                else:
+                    sh.status_text = "WAIT_CONVEYOR_PALLET"
+            elif sh.phase == "TO_OUT_STAGE":
+                sh.phase = "WAIT_OUT_LOCK"
+            elif sh.phase == "DOCK_OUT":
+                sh.yaw = math.pi
+                self._set_entity(sh.model, sh.x, sh.y, 0.0, math.pi)
+                if self._start_transfer(sh.id, "OUT"):
+                    sh.phase = "DROPPING"
+                    sh.status_text = "DROPPING_PALLET"
+                else:
+                    sh.status_text = "WAIT_OUTBOUND_CLEAR"
+            elif sh.phase == "RETURNING":
+                sh.mode = "IDLE"
+                sh.phase = "IDLE"
+                sh.status_text = "IDLE"
+
+        # 2. Zone-Lock Waiting States (Priority Queue: Loaded > Wait Time > ID)
+        elif sh.phase == "WAIT_IN_LOCK":
+            if self.traffic.acquire("INBOUND_PORT", sh.id, is_loaded=False):
+                sh.phase = "DOCK_IN"
+                sh.waypoints = [INBOUND_DOCK_XY]
+                sh.wp_idx = 0
+                sh.status_text = "LOCKED_INBOUND"
             else:
-                if self.agv2_phase == "TO_INBOUND":
-                    self.agv2_yaw = 0.0
-                    self._set_entity("agv_2_shuttle", self.agv2_x, self.agv2_y, 0.0, 0.0)
-                    if self._start_transfer("AGV2", "IN"):
-                        self.agv2_phase = "PICKING"
-                elif self.agv2_phase == "TO_OUTBOUND":
-                    self.agv2_yaw = math.pi
-                    self._set_entity("agv_2_shuttle", self.agv2_x, self.agv2_y, 0.0, math.pi)
-                    if self._start_transfer("AGV2", "OUT"):
-                        self.agv2_phase = "DROPPING"
-                elif self.agv2_phase == "RETURNING":
-                    self.agv2_mode = "IDLE"
-                    self.agv2_phase = "IDLE"
-        elif self.agv2_phase == "PICKING" and self.agv2_pallet is not None:
-            self.agv2_phase = "TO_OUTBOUND"
-            self.agv2_waypoints = list(AGV2_TO_OUTBOUND)
-            self.agv2_wp_idx = 0
-        elif self.agv2_phase == "DROPPING" and self.agv2_pallet is None and self.transfer_active is None:
-            if self.agv2_mode == "AUTO_LOOP":
-                self.agv2_phase = "TO_INBOUND"
-                self.agv2_waypoints = [(0.80, -6.50), (0.80, 6.50), (3.85, 6.50)]
-                self.agv2_wp_idx = 0
+                sh.status_text = f"QUEUED_INBOUND (Lock:{self.traffic.owners['INBOUND_PORT']})"
+
+        elif sh.phase == "PICKING":
+            if sh.pallet is not None:
+                self.traffic.release("INBOUND_PORT", sh.id)
+                sh.phase = "TO_OUT_STAGE"
+                # Directed One-Way Loaded Southbound Highway (x = +0.85)
+                sh.waypoints = [(LANE_SOUTH_LOADED_X, 6.50), (LANE_SOUTH_LOADED_X, -6.50), (-1.80, -6.50)]
+                sh.wp_idx = 0
+                sh.status_text = "TRANSPORT_LOADED"
+
+        elif sh.phase == "WAIT_OUT_LOCK":
+            if self.traffic.acquire("OUTBOUND_PORT", sh.id, is_loaded=True):
+                sh.phase = "DOCK_OUT"
+                sh.waypoints = [OUTBOUND_DOCK_XY]
+                sh.wp_idx = 0
+                sh.status_text = "LOCKED_OUTBOUND"
             else:
-                self.agv2_phase = "RETURNING"
-                self.agv2_waypoints = list(AGV2_TO_HOME)
-                self.agv2_wp_idx = 0
+                sh.status_text = f"QUEUED_OUTBOUND (Lock:{self.traffic.owners['OUTBOUND_PORT']})"
+
+        elif sh.phase == "DROPPING":
+            if sh.pallet is None and self.transfer_active is None:
+                self.traffic.release("OUTBOUND_PORT", sh.id)
+                if sh.mode == "AUTO_LOOP":
+                    sh.phase = "TO_IN_STAGE"
+                    # Directed One-Way Empty Northbound Return Highway (x = -2.20)
+                    sh.waypoints = [(LANE_NORTH_RETURN_X, -6.50), (LANE_NORTH_RETURN_X, 6.50), (1.80, 6.50)]
+                    sh.wp_idx = 0
+                    sh.status_text = "RETURN_EMPTY"
+                else:
+                    sh.phase = "RETURNING"
+                    sh.waypoints = [(LANE_NORTH_RETURN_X, -6.50), sh.home_xy]
+                    sh.wp_idx = 0
 
     def _plc_tick(self):
         dt = 0.05
 
-        # 1. Step active roller transfer (AGV-1 or AGV-2)
+        # Auto-reserve/release ports for Nav2 AGV-1 based on physical proximity
+        if self.has_agv1:
+            if math.hypot(self.agv1_x - INBOUND_DOCK_XY[0], self.agv1_y - INBOUND_DOCK_XY[1]) < 1.35:
+                self.traffic.force_owner("INBOUND_PORT", "AGV1")
+            elif self.traffic.owners["INBOUND_PORT"] == "AGV1":
+                self.traffic.release("INBOUND_PORT", "AGV1")
+
+            if math.hypot(self.agv1_x - OUTBOUND_DOCK_XY[0], self.agv1_y - OUTBOUND_DOCK_XY[1]) < 1.35:
+                self.traffic.force_owner("OUTBOUND_PORT", "AGV1")
+            elif self.traffic.owners["OUTBOUND_PORT"] == "AGV1":
+                self.traffic.release("OUTBOUND_PORT", "AGV1")
+
+        # 1. Active conveyor <-> AGV roller transfer animation
         if self.transfer_active is not None:
             tr = self.transfer_active
             pal = tr["pallet"]
             alpha = min(1.0, (time.time() - tr["t0"]) / TRANSFER_DURATION_S)
             sx, sy = tr["start_xy"]
-            rx, ry, ryaw = (self.agv1_x, self.agv1_y, self.agv1_yaw) if tr["robot"] == "AGV1" else (self.agv2_x, self.agv2_y, self.agv2_yaw)
+            rx, ry, ryaw = self._get_robot_pose(tr["robot"])
             if tr["mode"] == "IN":
                 ex, ey, yaw = rx, ry, ryaw * alpha
             else:
@@ -344,23 +518,24 @@ class StationConveyorPLC(Node):
                     if tr["robot"] == "AGV1":
                         self.agv1_pallet = pal
                     else:
-                        self.agv2_pallet = pal
+                        self.shuttles[tr["robot"]].pallet = pal
                     self._advance_inbound_queue()
                 else:
                     pal["state"] = "OUTBOUND_BELT"
                     self.completed_count += 1
 
-        # 2. Keep carried pallets locked onto AGV-1 and AGV-2 roller decks
+        # 2. Keep carried pallets locked on AGV-1, AGV-2, AGV-3 decks
         if self.agv1_pallet is not None and self.has_agv1:
             p = self.agv1_pallet
             p["x"], p["y"], p["z"] = self.agv1_x, self.agv1_y, ROLLER_Z
             self._set_entity(p["name"], p["x"], p["y"], p["z"], self.agv1_yaw)
-        if self.agv2_pallet is not None:
-            p = self.agv2_pallet
-            p["x"], p["y"], p["z"] = self.agv2_x, self.agv2_y, ROLLER_Z
-            self._set_entity(p["name"], p["x"], p["y"], p["z"], self.agv2_yaw)
+        for sh in self.shuttles.values():
+            if sh.pallet is not None:
+                p = sh.pallet
+                p["x"], p["y"], p["z"] = sh.x, sh.y, ROLLER_Z
+                self._set_entity(p["name"], p["x"], p["y"], p["z"], sh.yaw)
 
-        # 3. Advance Inbound Conveyor & Outbound Conveyor belts
+        # 3. Advance Inbound & Outbound Conveyor belts
         for p in self.pallets:
             if p["state"] == "INBOUND":
                 target_x = INBOUND_SLOTS_X[min(p["slot"], len(INBOUND_SLOTS_X) - 1)]
@@ -373,20 +548,19 @@ class StationConveyorPLC(Node):
                     p["x"] = max(OUTBOUND_DISPATCH_X, p["x"] - BELT_SPEED_MPS * dt)
                     self._set_entity(p["name"], p["x"], OUTBOUND_Y, ROLLER_Z, 0.0)
                 else:
-                    # Restock onto an open High-Bay Shelf slot for AS/RS Crane to pick next
-                    used_slots = {q["slot"] for q in self.pallets if q["state"] == "SHELF"}
-                    slot = 0 if 0 not in used_slots else 1
+                    used = {q["slot"] for q in self.pallets if q["state"] == "SHELF"}
+                    slot = 0 if 0 not in used else 1
                     sx, sy, sz = SHELF_SLOTS[slot]
-                    p["state"] = "SHELF"
-                    p["slot"] = slot
+                    p["state"], p["slot"] = "SHELF", slot
                     p["x"], p["y"], p["z"] = sx, sy, sz
                     self._set_entity(p["name"], sx, sy, sz, 0.0)
 
-        # 4. Step Autonomous AS/RS Stacker Crane & AGV-2 Fleet Shuttle
-        self._step_crane(dt)
-        self._step_agv2(dt)
+        # 4. Step 8-Stage AS/RS Crane & Fleet Shuttles (AGV-2, AGV-3)
+        self._step_crane_8stage(dt)
+        for sh in self.shuttles.values():
+            self._step_shuttle(sh, dt)
 
-        # 5. Publish all telemetry topics
+        # 5. Publish telemetry
         st, mass, lift = String(), Float32(), Float32()
         if self.transfer_active is not None and self.transfer_active["robot"] == "AGV1":
             st.data = "LIFTING" if self.transfer_active["mode"] == "IN" else "LOWERING"
@@ -406,14 +580,14 @@ class StationConveyorPLC(Node):
         self.outbound_state_pub.publish(String(data="CLEARING_BELT" if out_busy else "READY_FOR_DROP"))
 
         self.asrs_state_pub.publish(String(data=self.crane_state))
-        self.asrs_pose_pub.publish(Pose2D(x=float(self.crane_x), y=4.55, theta=float(self.crane_z)))
+        self.asrs_pose_pub.publish(Pose2D(x=float(self.crane_x), y=float(self.crane_y), theta=float(self.crane_z)))
 
-        agv2_lbl = "PAUSED" if self.agv2_paused else (
-            "YIELDING_TO_AGV1" if (self.agv2_mode != "IDLE" and self.has_agv1 and math.hypot(self.agv2_x - self.agv1_x, self.agv2_y - self.agv1_y) < 1.45)
-            else self.agv2_phase
-        )
-        self.agv2_state_pub.publish(String(data=agv2_lbl))
-        self.agv2_pose_pub.publish(Pose2D(x=float(self.agv2_x), y=float(self.agv2_y), theta=float(self.agv2_yaw)))
+        sh2, sh3 = self.shuttles["AGV2"], self.shuttles["AGV3"]
+        self.agv2_state_pub.publish(String(data=sh2.status_text))
+        self.agv2_pose_pub.publish(Pose2D(x=float(sh2.x), y=float(sh2.y), theta=float(sh2.yaw)))
+        self.agv3_state_pub.publish(String(data=sh3.status_text))
+        self.agv3_pose_pub.publish(Pose2D(x=float(sh3.x), y=float(sh3.y), theta=float(sh3.yaw)))
+        self.traffic_zones_pub.publish(String(data=self.traffic.summary()))
         self.completed_pub.publish(Int32(data=self.completed_count))
 
 

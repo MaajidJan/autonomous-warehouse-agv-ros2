@@ -93,12 +93,16 @@ private:
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr dock_sub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr cargo_cmd_pub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr agv2_cmd_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr fleet_cmd_pub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr asrs_cmd_pub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr cargo_status_sub_;
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr cargo_mass_sub_;
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr lift_height_sub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr agv2_state_sub_;
     rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr agv2_pose_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr agv3_state_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr agv3_pose_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr traffic_zones_sub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr asrs_state_sub_;
     rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr asrs_pose_sub_;
     rclcpp::Subscription<std_msgs::msg::Int32>::SharedPtr wms_completed_sub_;
@@ -186,6 +190,7 @@ private:
     QLabel *linear_val_lbl_{nullptr};
     QLabel *angular_val_lbl_{nullptr};
     QLabel *agv2_status_lbl_{nullptr};
+    QLabel *agv3_status_lbl_{nullptr};
     QLabel *asrs_status_lbl_{nullptr};
     QLabel *wms_count_lbl_{nullptr};
 

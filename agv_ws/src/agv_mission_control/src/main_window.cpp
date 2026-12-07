@@ -238,13 +238,14 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
     // Industrial Cargo Handling & Multi-Machine Fleet PLC Interfaces
     cargo_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/agv/cargo_cmd", 10);
     agv2_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/agv2/cmd", 10);
+    fleet_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/fleet/cmd", 10);
     asrs_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/asrs/cmd", 10);
 
     agv2_state_sub_ = node_->create_subscription<std_msgs::msg::String>(
         "/agv2/state", 10,
         [this](const std_msgs::msg::String::SharedPtr msg) {
             if (agv2_status_lbl_) {
-                agv2_status_lbl_->setText(QString("AGV-2 Fleet Shuttle: %1").arg(QString::fromStdString(msg->data)));
+                agv2_status_lbl_->setText(QString("AGV-2 (Cyan): %1").arg(QString::fromStdString(msg->data)));
             }
         });
 
@@ -252,6 +253,30 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
         "/agv2/pose", 10,
         [this](const geometry_msgs::msg::Pose2D::SharedPtr msg) {
             if (radar_widget_) radar_widget_->updateAgv2Pose(msg->x, msg->y, msg->theta);
+        });
+
+    agv3_state_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/agv3/state", 10,
+        [this](const std_msgs::msg::String::SharedPtr msg) {
+            if (agv3_status_lbl_) {
+                agv3_status_lbl_->setText(QString("AGV-3 (Purple): %1").arg(QString::fromStdString(msg->data)));
+            }
+        });
+
+    agv3_pose_sub_ = node_->create_subscription<geometry_msgs::msg::Pose2D>(
+        "/agv3/pose", 10,
+        [this](const geometry_msgs::msg::Pose2D::SharedPtr msg) {
+            if (radar_widget_) radar_widget_->updateAgv3Pose(msg->x, msg->y, msg->theta);
+        });
+
+    traffic_zones_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/fleet/traffic_zones", 10,
+        [this](const std_msgs::msg::String::SharedPtr msg) {
+            QString z = QString::fromStdString(msg->data);
+            if (battery_label_) {
+                battery_label_->setText(QString("🔒 Zones: %1").arg(z));
+            }
+            if (radar_widget_) radar_widget_->updateTrafficZones(z);
         });
 
     asrs_state_sub_ = node_->create_subscription<std_msgs::msg::String>(
@@ -467,8 +492,8 @@ void AGVMissionControlWindow::initUi()
     h_layout->addWidget(state_badge_);
     h_layout->addSpacing(15);
 
-    battery_label_ = new QLabel("🔋 Battery: n/a (not simulated)");
-    battery_label_->setStyleSheet("font-weight: bold; font-size: 12px; color: #f0f6fc;");
+    battery_label_ = new QLabel("🔒 Zones: INBOUND:FREE | OUTBOUND:FREE");
+    battery_label_->setStyleSheet("font-weight: bold; font-size: 11px; color: #facc15; background: #1e293b; padding: 4px 8px; border-radius: 4px;");
     h_layout->addWidget(battery_label_);
 
     pose_label_ = new QLabel("📍 Pose: (0.00m, 0.00m, 0.0°)");
@@ -506,48 +531,38 @@ void AGVMissionControlWindow::initUi()
     auto col1_layout = new QVBoxLayout(col1);
     col1_layout->setContentsMargins(0, 0, 4, 0);
 
-    auto auto_box = new QGroupBox("AUTOMATED WAREHOUSE ROUTINES");
+    auto auto_box = new QGroupBox("AGV-1 AUTONOMOUS ROUTINES");
     auto auto_l = new QVBoxLayout(auto_box);
     patrol_btn_ = new QPushButton("▶ START WAREHOUSE PATROL LOOP");
     patrol_btn_->setStyleSheet("background-color: #1f6feb; border-color: #388bfd; color: #ffffff;");
     connect(patrol_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::togglePatrolLoop);
     auto_l->addWidget(patrol_btn_);
 
-    pause_btn_ = new QPushButton("⏸ PAUSE MISSION");
+    pause_btn_ = new QPushButton("⏸ PAUSE AGV-1 MISSION");
     connect(pause_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::pauseMission);
     auto_l->addWidget(pause_btn_);
 
-    dock_btn_ = new QPushButton("⚡ AUTO-DOCK TO CHARGER (ArUco ID 42)");
-    dock_btn_->setStyleSheet("background-color: #831843; border-color: #be185d; color: #ffffff;");
-    connect(dock_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::startAutoDocking);
-    auto_l->addWidget(dock_btn_);
-
-    home_btn_ = new QPushButton("🏠 RETURN TO STAGING HUB");
+    home_btn_ = new QPushButton("🏠 RETURN AGV-1 TO HOME");
     connect(home_btn_, &QPushButton::clicked, this, [this]() { dispatchToStation(4); });
     auto_l->addWidget(home_btn_);
 
-    inject_slip_btn_ = new QPushButton("💥 INJECT FLOOR SLIP FAULT (0.7s)");
-    inject_slip_btn_->setStyleSheet("background-color: #92400e; border-color: #d97706; color: #fef3c7; font-weight: bold;");
-    connect(inject_slip_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::triggerSlipFault);
-    auto_l->addWidget(inject_slip_btn_);
-
     col1_layout->addWidget(auto_box);
 
-    auto disp_box = new QGroupBox("STATION DISPATCH HUBS");
+    auto disp_box = new QGroupBox("CONVEYOR & HUB DISPATCH");
     auto disp_l = new QVBoxLayout(disp_box);
-    for (size_t i = 0; i < NATIVE_STATIONS.size(); ++i) {
-        auto btn = new QPushButton(QString("[%1] %2").arg(i + 1).arg(NATIVE_STATIONS[i].name));
-        btn->setStyleSheet(QString("border-left: 4px solid %1; text-align: left; padding-left: 10px;").arg(NATIVE_STATIONS[i].color));
-        connect(btn, &QPushButton::clicked, this, [this, i]() { dispatchToStation(static_cast<int>(i)); });
+    for (int idx : {0, 2, 4}) {
+        auto btn = new QPushButton(QString("%1").arg(NATIVE_STATIONS[idx].name));
+        btn->setStyleSheet(QString("border-left: 4px solid %1; text-align: left; padding-left: 10px;").arg(NATIVE_STATIONS[idx].color));
+        connect(btn, &QPushButton::clicked, this, [this, idx]() { dispatchToStation(idx); });
         disp_l->addWidget(btn);
     }
     col1_layout->addWidget(disp_box);
 
-    auto cargo_box = new QGroupBox("CARGO LOADING & LIFT DECK CONTROL");
+    auto cargo_box = new QGroupBox("AGV-1 ROLLER DECK & CONVEYOR TRANSFER");
     auto cargo_l = new QVBoxLayout(cargo_box);
 
     auto cargo_stat_layout = new QHBoxLayout();
-    cargo_badge_ = new QLabel("⚪ CARGO: EMPTY");
+    cargo_badge_ = new QLabel("⚪ DECK: EMPTY");
     cargo_badge_->setStyleSheet("font-weight: bold; font-size: 11px; color: #94a3b8; background: #1e293b; padding: 4px 8px; border-radius: 4px;");
     cargo_mass_lbl_ = new QLabel("Payload: 0.0 kg");
     cargo_mass_lbl_->setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 11px;");
@@ -555,72 +570,19 @@ void AGVMissionControlWindow::initUi()
     cargo_stat_layout->addWidget(cargo_mass_lbl_);
     cargo_l->addLayout(cargo_stat_layout);
 
-    auto lift_gauge_layout = new QHBoxLayout();
-    lift_height_lbl_ = new QLabel("Lift: 0 mm");
-    lift_height_lbl_->setStyleSheet("font-size: 11px; color: #cbd5e1;");
-    lift_progress_bar_ = new QProgressBar();
-    lift_progress_bar_->setRange(0, 100);
-    lift_progress_bar_->setValue(0);
-    lift_progress_bar_->setFixedHeight(14);
-    lift_progress_bar_->setTextVisible(false);
-    lift_progress_bar_->setStyleSheet("QProgressBar { background-color: #1e293b; border-radius: 4px; } QProgressBar::chunk { background-color: #38bdf8; border-radius: 4px; }");
-    lift_gauge_layout->addWidget(lift_height_lbl_);
-    lift_gauge_layout->addWidget(lift_progress_bar_);
-    cargo_l->addLayout(lift_gauge_layout);
-
     auto lift_btn_layout = new QHBoxLayout();
-    raise_lift_btn_ = new QPushButton("⏏ RAISE LIFT (LOAD)");
+    raise_lift_btn_ = new QPushButton("⬅ PULL FROM INBOUND");
     raise_lift_btn_->setStyleSheet("background-color: #065f46; border-color: #059669; color: #ecfdf5; font-weight: bold;");
     connect(raise_lift_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onRaiseLiftClicked);
 
-    lower_lift_btn_ = new QPushButton("⏷ LOWER LIFT (UNLOAD)");
+    lower_lift_btn_ = new QPushButton("➡ PUSH TO OUTBOUND");
     lower_lift_btn_->setStyleSheet("background-color: #1e293b; border-color: #475569; color: #f1f5f9;");
     connect(lower_lift_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onLowerLiftClicked);
     lift_btn_layout->addWidget(raise_lift_btn_);
     lift_btn_layout->addWidget(lower_lift_btn_);
     cargo_l->addLayout(lift_btn_layout);
 
-    // Operator Semi-Automatic Confirmation Controls
-    auto confirm_btn_layout = new QHBoxLayout();
-    confirm_lift_btn_ = new QPushButton("✅ CONFIRM LIFT");
-    confirm_lift_btn_->setEnabled(false);
-    confirm_lift_btn_->setStyleSheet("background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
-    connect(confirm_lift_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onConfirmLiftClicked);
-
-    confirm_drop_btn_ = new QPushButton("✅ CONFIRM DROP");
-    confirm_drop_btn_->setEnabled(false);
-    confirm_drop_btn_->setStyleSheet("background-color: #1e293b; border-color: #334155; color: #64748b; padding: 6px; font-size: 11px;");
-    connect(confirm_drop_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onConfirmDropClicked);
-
-    confirm_btn_layout->addWidget(confirm_lift_btn_);
-    confirm_btn_layout->addWidget(confirm_drop_btn_);
-    cargo_l->addLayout(confirm_btn_layout);
-
-    fault_banner_lbl_ = new QLabel("✅ SYSTEM READY - INTERLOCKS OK");
-    fault_banner_lbl_->setStyleSheet("color: #10b981; font-size: 10px; padding: 2px;");
-    cargo_l->addWidget(fault_banner_lbl_);
-
-    reset_fault_btn_ = new QPushButton("🔄 RESET FAULT");
-    reset_fault_btn_->setEnabled(false);
-    reset_fault_btn_->setStyleSheet("background-color: #7f1d1d; border-color: #ef4444; color: #ffffff; font-weight: bold; padding: 4px; font-size: 10px;");
-    connect(reset_fault_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onResetFaultClicked);
-    cargo_l->addWidget(reset_fault_btn_);
-
-    auto_cargo_chk_ = new QCheckBox("⚠️ [DEMO ONLY] Autonomous Auto-Handling (Unconfirmed)");
-    auto_cargo_chk_->setChecked(false);
-    auto_cargo_chk_->setStyleSheet("color: #94a3b8; font-size: 10px; margin-top: 4px;");
-    connect(auto_cargo_chk_, &QCheckBox::toggled, this, [this](bool checked) {
-        auto_cargo_enabled_ = checked;
-        if (cargo_cmd_pub_) {
-            std_msgs::msg::String msg;
-            msg.data = checked ? "AUTO_ON" : "AUTO_OFF";
-            cargo_cmd_pub_->publish(msg);
-        }
-        logEvent(checked ? "WARNING: Unconfirmed Auto-Cargo Mode ENABLED (Demo Only)." : "Semi-Automatic Mode Active (Operator Confirmation Enforced).");
-    });
-    cargo_l->addWidget(auto_cargo_chk_);
-
-    auto_cargo_mission_btn_ = new QPushButton("🚀 RUN FULL AUTONOMOUS CARGO MISSION");
+    auto_cargo_mission_btn_ = new QPushButton("🚀 RUN AGV-1 FULL CONVEYOR MISSION");
     auto_cargo_mission_btn_->setStyleSheet("background-color: #4338ca; border-color: #6366f1; color: #ffffff; font-weight: 900; padding: 8px; font-size: 11px; border-radius: 4px;");
     connect(auto_cargo_mission_btn_, &QPushButton::clicked, this, &AGVMissionControlWindow::onAutoCargoMissionClicked);
     cargo_l->addWidget(auto_cargo_mission_btn_);
@@ -731,51 +693,54 @@ void AGVMissionControlWindow::initUi()
 
     col3_layout->addWidget(teleop_box);
 
-    // Unified Multi-Machine Warehouse Fleet & AS/RS Crane Control Panel
-    auto fleet_box = new QGroupBox("FLEET & WAREHOUSE MACHINES (AGV-2 + AS/RS CRANE)");
+    // Unified Multi-Machine Warehouse Fleet & 8-Stage AS/RS Crane Control Panel
+    auto fleet_box = new QGroupBox("FLEET TRAFFIC MANAGER (AGV-2 + AGV-3 + AS/RS CRANE)");
     auto fleet_l = new QVBoxLayout(fleet_box);
-    agv2_status_lbl_ = new QLabel("AGV-2 Fleet Shuttle: IDLE");
+    agv2_status_lbl_ = new QLabel("AGV-2 (Cyan): IDLE");
     agv2_status_lbl_->setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 10px;");
+    agv3_status_lbl_ = new QLabel("AGV-3 (Purple): IDLE");
+    agv3_status_lbl_->setStyleSheet("color: #c084fc; font-weight: bold; font-size: 10px;");
     asrs_status_lbl_ = new QLabel("AS/RS Shelf Crane: IDLE");
     asrs_status_lbl_->setStyleSheet("color: #facc15; font-weight: bold; font-size: 10px;");
     wms_count_lbl_ = new QLabel("WMS Pallets Delivered: 0");
     wms_count_lbl_->setStyleSheet("color: #34d399; font-weight: bold; font-size: 10px;");
     fleet_l->addWidget(agv2_status_lbl_);
+    fleet_l->addWidget(agv3_status_lbl_);
     fleet_l->addWidget(asrs_status_lbl_);
     fleet_l->addWidget(wms_count_lbl_);
 
-    auto btn_agv2_start = new QPushButton("▶ START AGV-2 AUTO-LOOP");
-    btn_agv2_start->setStyleSheet("background-color: #0284c7; border-color: #38bdf8; padding: 6px;");
-    connect(btn_agv2_start, &QPushButton::clicked, this, [this]() {
+    auto btn_fleet_start = new QPushButton("▶ START ALL FLEET (AGV-2 + AGV-3)");
+    btn_fleet_start->setStyleSheet("background-color: #0284c7; border-color: #38bdf8; padding: 6px;");
+    connect(btn_fleet_start, &QPushButton::clicked, this, [this]() {
         std_msgs::msg::String m; m.data = "START_LOOP";
-        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
-        logEvent("Fleet Command: AGV-2 Autonomous Pick-and-Drop Loop STARTED.");
+        if (fleet_cmd_pub_) fleet_cmd_pub_->publish(m);
+        logEvent("Fleet Traffic Manager: AGV-2 & AGV-3 Autonomous Loops STARTED (One-Way Highway + Zone Locks Active).");
     });
-    fleet_l->addWidget(btn_agv2_start);
+    fleet_l->addWidget(btn_fleet_start);
 
     auto agv2_row = new QHBoxLayout();
-    auto btn_agv2_pause = new QPushButton("⏸ PAUSE AGV-2");
+    auto btn_agv2_pause = new QPushButton("⏸ PAUSE FLEET");
     btn_agv2_pause->setStyleSheet("padding: 5px;");
     connect(btn_agv2_pause, &QPushButton::clicked, this, [this]() {
         std_msgs::msg::String m; m.data = "PAUSE";
-        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
+        if (fleet_cmd_pub_) fleet_cmd_pub_->publish(m);
     });
-    auto btn_agv2_home = new QPushButton("🏠 AGV-2 HOME");
+    auto btn_agv2_home = new QPushButton("🏠 FLEET HOME");
     btn_agv2_home->setStyleSheet("padding: 5px;");
     connect(btn_agv2_home, &QPushButton::clicked, this, [this]() {
         std_msgs::msg::String m; m.data = "HOME";
-        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
+        if (fleet_cmd_pub_) fleet_cmd_pub_->publish(m);
     });
     agv2_row->addWidget(btn_agv2_pause);
     agv2_row->addWidget(btn_agv2_home);
     fleet_l->addLayout(agv2_row);
 
-    auto btn_crane = new QPushButton("🏗️ AS/RS CRANE: PICK SHELF -> CONVEYOR");
+    auto btn_crane = new QPushButton("🏗️ AS/RS CRANE: 8-STAGE SHELF PICK");
     btn_crane->setStyleSheet("background-color: #b45309; border-color: #f59e0b; padding: 6px;");
     connect(btn_crane, &QPushButton::clicked, this, [this]() {
         std_msgs::msg::String m; m.data = "RETRIEVE_NEXT";
         if (asrs_cmd_pub_) asrs_cmd_pub_->publish(m);
-        logEvent("AS/RS Crane Command: Retrieving next pallet from High-Bay Shelf -> Inbound Conveyor.");
+        logEvent("AS/RS Crane: Executing 8-Stage Orthogonal Shelf Retrieval -> Inbound Conveyor.");
     });
     fleet_l->addWidget(btn_crane);
 
@@ -879,7 +844,7 @@ void AGVMissionControlWindow::processRosEvents()
         .arg(linear_speed_, 4, 'f', 2)
         .arg(total_distance_, 5, 'f', 1));
 
-    battery_label_->setText("🔋 Battery: n/a (not simulated)");
+    // Zone locks updated live via /fleet/traffic_zones subscription
 
     if (safety_alert_) {
         safety_badge_->setText(QString("⚠️ Fusion Slowdown (%1x speed)").arg(speed_scale_, 0, 'f', 2));
