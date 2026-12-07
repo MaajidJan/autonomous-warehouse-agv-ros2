@@ -5,22 +5,18 @@ Panels:
     Property Tree Widget:
       Expanded:
         - /Global Options1
-        - /Status1
-        - /RobotModel1
-        - /TF1
-        - /Global Costmap1
-        - /Local Costmap1
         - /LaserScan1
+        - /LiDAR 360 Rays1
       Splitter Ratio: 0.5
     Tree Height: 557
 Visualization Manager:
   Class: ""
   Displays:
     # 1. Grid
-    - Alpha: 0.5
+    - Alpha: 0.35
       Cell Size: 1
       Class: rviz_default_plugins/Grid
-      Color: 160; 160; 164
+      Color: 90; 110; 135
       Enabled: true
       Line Style:
         Line Width: 0.03
@@ -50,23 +46,23 @@ Visualization Manager:
       Enabled: true
       Name: RobotModel
       Visual Enabled: true
-    # 3. TF Frames
+    # 3. TF Frames (off by default to keep 30 FPS & clean view)
     - Class: rviz_default_plugins/TF
-      Enabled: true
+      Enabled: false
       Frame Timeout: 15
       Frames:
         All Enabled: true
-      Marker Scale: 0.4
+      Marker Scale: 0.35
       Name: TF
       Show Arrows: true
       Show Axes: true
-      Show Names: true
+      Show Names: false
       Tree:
         {}
       Update Interval: 0
-      Value: true
+      Value: false
     # 4. Map (Static Occupancy Grid)
-    - Alpha: 0.7
+    - Alpha: 0.75
       Class: rviz_default_plugins/Map
       Color Scheme: map
       Draw Behind: true
@@ -80,18 +76,18 @@ Visualization Manager:
         Value: /map
       Update Topic:
         Depth: 5
-        Durability Policy: Transient Local
+        Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /map_updates
       Use Timestamp: false
       Value: true
-    # 5. Global Costmap
-    - Alpha: 0.4
+    # 5. Global Costmap (off by default so purple overlay doesn't obscure LiDAR/map)
+    - Alpha: 0.3
       Class: rviz_default_plugins/Map
-      Color Scheme: costmap
-      Draw Behind: false
-      Enabled: true
+      Color Scheme: map
+      Draw Behind: true
+      Enabled: false
       Name: Global Costmap
       Topic:
         Depth: 5
@@ -100,13 +96,13 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /global_costmap/costmap
       Use Timestamp: false
-      Value: true
-    # 6. Local Costmap
-    - Alpha: 0.5
+      Value: false
+    # 6. Local Costmap (off by default, toggleable anytime)
+    - Alpha: 0.35
       Class: rviz_default_plugins/Map
       Color Scheme: costmap
-      Draw Behind: false
-      Enabled: true
+      Draw Behind: true
+      Enabled: false
       Name: Local Costmap
       Topic:
         Depth: 5
@@ -115,8 +111,8 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /local_costmap/costmap
       Use Timestamp: false
-      Value: true
-    # 7. 2D LiDAR Scan
+      Value: false
+    # 7. Real 360-Degree LiDAR Laser Scan Hit Points (/scan)
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
@@ -126,7 +122,7 @@ Visualization Manager:
       Axis: Z
       Channel Name: intensity
       Class: rviz_default_plugins/LaserScan
-      Color: 0; 255; 0
+      Color: 0; 255; 150
       Color Transformer: FlatColor
       Decay Time: 0
       Enabled: true
@@ -139,24 +135,37 @@ Visualization Manager:
       Position Transformer: XYZ
       Queue Size: 10
       Selectable: true
-      Size (Pixels): 3
-      Size (m): 0.05
-      Style: Flat Squares
+      Size (Pixels): 4
+      Size (m): 0.06
+      Style: Spheres
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /scan
+      Use Fixed Frame: true
+      Use rainbow: false
+      Value: true
+    # 8. Real 360-Degree LiDAR Laser Beams (/perception/lidar_rays)
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: LiDAR 360 Rays
+      Namespaces:
+        lidar_rays: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /scan
-      Use Fixed Frame: true
-      Use rainbow: true
+        Value: /perception/lidar_rays
       Value: true
-    # 8. Filtered Odometry Pose
+    # 9. Filtered Odometry Pose (off by default to prevent red arrow clutter)
     - Angle Tolerance: 0.1
       Class: rviz_default_plugins/Odometry
-      Color: 255; 255; 0
-      Enabled: true
-      Keep: 100
+      Color: 255; 200; 0
+      Enabled: false
+      Keep: 1
       Length: 0.3
       Name: Filtered Odometry
       Position Tolerance: 0.1
@@ -166,13 +175,13 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /odometry/filtered
-      Value: true
-    # 9. AMCL Particle Cloud
-    - Alpha: 1
+      Value: false
+    # 10. AMCL Particle Cloud (off by default, toggleable anytime)
+    - Alpha: 0.5
       Class: rviz_default_plugins/PoseArray
-      Color: 255; 25; 0
-      Enabled: true
-      Length: 0.2
+      Color: 0; 200; 255
+      Enabled: false
+      Length: 0.15
       Name: AMCL Particles
       Topic:
         Depth: 5
@@ -180,22 +189,22 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /particlecloud
-      Value: true
-    # 10. Nav2 Global Planned Path
+      Value: false
+    # 11. Nav2 Global Planned Path
     - Alpha: 1
       Class: rviz_default_plugins/Path
-      Color: 0; 128; 255
+      Color: 0; 180; 255
       Enabled: true
       Head Diameter: 0.3
       Head Length: 0.2
       Length: 0.3
       Line Style: Lines
-      Line Width: 0.05
+      Line Width: 0.06
       Name: Global Path (Smac 2D)
       Offset:
         X: 0
         Y: 0
-        Z: 0.02
+        Z: 0.03
       Pose Color: 255; 85; 255
       Pose Style: None
       Radius: 0.03
@@ -208,18 +217,18 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /plan
       Value: true
-    # 11. Nav2 Local Trajectory (MPPI)
+    # 12. Nav2 Local Trajectory
     - Alpha: 1
       Class: rviz_default_plugins/Path
-      Color: 0; 255; 128
+      Color: 255; 180; 0
       Enabled: true
       Line Style: Lines
-      Line Width: 0.04
-      Name: Local Path (MPPI)
+      Line Width: 0.05
+      Name: Local Path
       Offset:
         X: 0
         Y: 0
-        Z: 0.03
+        Z: 0.04
       Pose Style: None
       Topic:
         Depth: 5
@@ -230,7 +239,7 @@ Visualization Manager:
       Value: true
   Enabled: true
   Global Options:
-    Background Color: 48; 48; 48
+    Background Color: 18; 24; 34
     Fixed Frame: map
     Frame Rate: 30
   Name: root
@@ -268,13 +277,12 @@ Visualization Manager:
         Z: 0.5
       Name: Master Warehouse View
       Near Clip Distance: 0.01
-      Pitch: 0.70
+      Pitch: 0.85
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
       Yaw: 1.57
 Window Geometry:
-  Height: 900
-  Width: 1400
-  X: 50
+  Height: 840
+  Width: 1180
+  X: 60
   Y: 50
-

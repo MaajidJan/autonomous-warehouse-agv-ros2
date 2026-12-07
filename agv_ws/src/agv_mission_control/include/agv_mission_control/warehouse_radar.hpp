@@ -17,6 +17,13 @@ struct WarehouseStation {
     QString color;
 };
 
+struct LidarRaySample {
+    double wx;
+    double wy;
+    float range;
+    bool hit;
+};
+
 extern const std::vector<WarehouseStation> NATIVE_STATIONS;
 
 class WarehouseRadarWidget : public QWidget {
@@ -26,7 +33,7 @@ public:
     explicit WarehouseRadarWidget(QWidget *parent = nullptr);
 
     void updateRobotPose(double x, double y, double yaw);
-    void updateLidarScan(const std::vector<std::pair<double, double>> &points);
+    void updateLidarScan(double origin_x, double origin_y, float min_range, const std::vector<LidarRaySample> &rays);
     void updatePath(const std::vector<std::pair<double, double>> &path);
     void updateOccupancyGrid(const nav_msgs::msg::OccupancyGrid::SharedPtr &grid);
     void setTargetGoal(double x, double y, double yaw);
@@ -50,10 +57,13 @@ private:
     double robot_x_{0.0};
     double robot_y_{0.0};
     double robot_yaw_{0.0};
+    double laser_origin_x_{0.28};
+    double laser_origin_y_{0.0};
+    float lidar_min_range_{30.0f};
     bool cargo_loaded_{false};
 
     std::vector<std::pair<double, double>> trajectory_history_;
-    std::vector<std::pair<double, double>> lidar_points_;
+    std::vector<LidarRaySample> lidar_rays_;
     std::vector<std::pair<double, double>> planned_path_;
 
     bool has_map_{false};

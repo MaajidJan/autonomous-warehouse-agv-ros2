@@ -1,17 +1,26 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
+from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument, SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, Command
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+
 def generate_launch_description():
     pkg_gazebo_ros = get_package_share_directory('gazebo_ros')
     pkg_agv_description = get_package_share_directory('agv_description')
     pkg_agv_sim = get_package_share_directory('agv_sim')
+
+    # Ensure clean 0700 XDG runtime directory for Qt5 / Gazebo / RViz GUI apps
+    xdg_dir = '/tmp/runtime-agv'
+    os.makedirs(xdg_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(xdg_dir, 0o700)
+    except OSError:
+        pass
 
     # Simulation Arguments
     use_sim_time = LaunchConfiguration('use_sim_time', default='true')
@@ -22,18 +31,25 @@ def generate_launch_description():
     publish_odom_tf = LaunchConfiguration('publish_odom_tf', default='true')
     cmd_vel_topic = LaunchConfiguration('cmd_vel_topic', default='cmd_vel')
     odom_topic = LaunchConfiguration('odom_topic', default='odom')
-    use_realism = LaunchConfiguration('use_realism', default='false')
     use_static_map_odom = LaunchConfiguration('use_static_map_odom', default='true')
 
     world_path = os.path.join(pkg_agv_sim, 'worlds', 'warehouse.world')
     xacro_path = os.path.join(pkg_agv_description, 'urdf', 'agv.urdf.xacro')
 
-    # 1. Start Gazebo Server & Client
+    gazebo_resource_path = f"/usr/share/gazebo-11:{pkg_agv_sim}"
+    gazebo_model_path = (
+        f"/usr/share/gazebo-11/models:"
+        f"{os.path.join(pkg_agv_sim, 'models')}:"
+        f"{os.path.dirname(pkg_agv_description)}:"
+        f"/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models"
+    )
+
+    # 1. Start Gazebo Server & Client with guaranteed local shader/resource paths & offline URI
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_gazebo_ros, 'launch', 'gazebo.launch.py')
         ),
-        launch_arguments={'world': world_path, 'verbose': 'true', 'gui': gui}.items()
+        launch_arguments={'world': world_path, 'verbose': 'false', 'gui': gui}.items()
     )
 
     # 2. Process Xacro into robot_description XML wrapped as String ParameterValue
@@ -59,7 +75,7 @@ def generate_launch_description():
         }]
     )
 
-    # 4. Spawn Robot into Gazebo
+    # 4. Spawn Robot into Gazebo (generous timeout prevents race during heavy startup)
     spawn_entity = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -70,7 +86,8 @@ def generate_launch_description():
             '-entity', 'warehouse_agv',
             '-x', x_pose,
             '-y', y_pose,
-            '-z', z_pose
+            '-z', z_pose,
+            '-timeout', '120'
         ]
     )
 
@@ -79,7 +96,7 @@ def generate_launch_description():
         package='tf2_ros',
         executable='static_transform_publisher',
         name='static_map_odom_broadcaster',
-        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
+        arguments=['--x', '0', '--y', '0', '--z', '0', '--roll', '0', '--pitch', '0', '--yaw', '0', '--frame-id', 'map', '--child-frame-id', 'odom'],
         parameters=[{'use_sim_time': use_sim_time}],
         condition=IfCondition(use_static_map_odom)
     )
@@ -93,7 +110,13 @@ def generate_launch_description():
         DeclareLaunchArgument('publish_odom_tf', default_value='true', description='Whether diff-drive plugin publishes odom->base_footprint TF'),
         DeclareLaunchArgument('cmd_vel_topic', default_value='cmd_vel', description='Input velocity topic for diff drive'),
         DeclareLaunchArgument('odom_topic', default_value='odom', description='Output odometry topic from diff drive'),
+        DeclareLaunchArgument('use_realism', default_value='false', description='Legacy realism flag'),
         DeclareLaunchArgument('use_static_map_odom', default_value='true', description='Publish static map->odom identity transform'),
+        SetEnvironmentVariable('GAZEBO_RESOURCE_PATH', gazebo_resource_path),
+        SetEnvironmentVariable('GAZEBO_MODEL_PATH', gazebo_model_path),
+        SetEnvironmentVariable('GAZEBO_MODEL_DATABASE_URI', ''),
+        SetEnvironmentVariable('XDG_RUNTIME_DIR', xdg_dir),
+        SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),
         gazebo,
         robot_state_publisher,
         spawn_entity,

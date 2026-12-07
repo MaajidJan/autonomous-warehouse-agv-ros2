@@ -1,7 +1,7 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
+from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -50,8 +50,14 @@ def generate_launch_description():
         output='screen',
         condition=IfCondition(rviz),
         arguments=['-d', default_rviz_config],
-        parameters=[{'use_sim_time': use_sim_time}]
+        parameters=[{'use_sim_time': use_sim_time}],
+        additional_env={
+            'XDG_RUNTIME_DIR': '/tmp/runtime-agv',
+            'QT_QPA_PLATFORM': 'xcb',
+        }
     )
+
+    delayed_rviz = TimerAction(period=7.0, actions=[rviz_node])
 
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='true', description='Use simulation (Gazebo) clock'),
@@ -60,5 +66,5 @@ def generate_launch_description():
         DeclareLaunchArgument('x_pose', default_value='0.0', description='Initial spawn X coordinate'),
         DeclareLaunchArgument('y_pose', default_value='0.0', description='Initial spawn Y coordinate'),
         sim_launch,
-        rviz_node
+        delayed_rviz
     ])

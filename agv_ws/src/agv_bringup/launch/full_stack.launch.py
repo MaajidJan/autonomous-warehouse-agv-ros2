@@ -1,11 +1,12 @@
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
+from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument, SetEnvironmentVariable, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
 
 def generate_launch_description():
     pkg_agv_bringup = get_package_share_directory('agv_bringup')
@@ -17,6 +18,14 @@ def generate_launch_description():
     pkg_agv_mission_control = get_package_share_directory('agv_mission_control')
     pkg_nav2_bringup = get_package_share_directory('nav2_bringup')
 
+    # Ensure 0700 XDG_RUNTIME_DIR so Qt5/RViz/Gazebo never emit QStandardPaths warnings
+    xdg_dir = '/tmp/runtime-agv'
+    os.makedirs(xdg_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(xdg_dir, 0o700)
+    except OSError:
+        pass
+
     # Default file paths
     default_rviz_config = os.path.join(pkg_agv_bringup, 'config', 'agv_complete.rviz')
     default_map_file = os.path.join(pkg_agv_navigation, 'maps', 'warehouse_map.yaml')
@@ -24,7 +33,6 @@ def generate_launch_description():
 
     # Launch Configurations
     use_sim_time = LaunchConfiguration('use_sim_time', default='True')
-    headless = LaunchConfiguration('headless', default='False')
     gui = LaunchConfiguration('gui', default='True')
     native_app = LaunchConfiguration('native_app', default='True')
     use_dashboard = LaunchConfiguration('dashboard', default='False')
@@ -73,7 +81,7 @@ def generate_launch_description():
         }.items()
     )
 
-    # 4. Perception & Safety Slowdown (YOLOv8)
+    # 4. Perception & Safety Slowdown (DIP + YOLOv8 + 2D LiDAR Rays)
     perception_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_agv_perception, 'launch', 'perception.launch.py')
@@ -81,7 +89,7 @@ def generate_launch_description():
         condition=IfCondition(use_perception)
     )
 
-    # 5. ArUco Precision Docking
+    # 5. ArUco Precision Docking & Physical Cargo Lift Node
     docking_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_agv_docking, 'launch', 'docking.launch.py')
@@ -89,7 +97,7 @@ def generate_launch_description():
         condition=IfCondition(use_docking)
     )
 
-    # 6. RViz2 Console
+    # 6. RViz2 Console (GPU-accelerated with patched glsl120 map shader)
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -97,7 +105,11 @@ def generate_launch_description():
         output='screen',
         condition=IfCondition(use_rviz),
         arguments=['-d', default_rviz_config],
-        parameters=[{'use_sim_time': use_sim_time}]
+        parameters=[{'use_sim_time': use_sim_time}],
+        additional_env={
+            'XDG_RUNTIME_DIR': xdg_dir,
+            'QT_QPA_PLATFORM': 'xcb',
+        }
     )
 
     # 7. Native C++ Mission Control Station
@@ -116,6 +128,12 @@ def generate_launch_description():
         condition=IfCondition(use_dashboard)
     )
 
+    # Start GUI consoles after 9.0s once Gazebo spawned robot & map->odom->base_footprint TF is live
+    delayed_gui_consoles = TimerAction(
+        period=9.0,
+        actions=[rviz_node, native_app_launch, dashboard_launch]
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='True', description='Use simulation (Gazebo) clock'),
         DeclareLaunchArgument('headless', default_value='False', description='Run purely headless (no GUI, no app, gzserver only)'),
@@ -128,13 +146,14 @@ def generate_launch_description():
         DeclareLaunchArgument('docking', default_value='True', description='Enable ArUco visual servoing docking'),
         DeclareLaunchArgument('map', default_value=default_map_file, description='Path to warehouse map yaml'),
         DeclareLaunchArgument('params_file', default_value=default_nav2_params, description='Nav2 parameter yaml'),
+        SetEnvironmentVariable('XDG_RUNTIME_DIR', xdg_dir),
+        SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),
+        SetEnvironmentVariable('GAZEBO_MODEL_DATABASE_URI', ''),
 
         sim_launch,
         ekf_launch,
         nav2_bringup_launch,
         perception_launch,
         docking_launch,
-        rviz_node,
-        native_app_launch,
-        dashboard_launch
+        delayed_gui_consoles,
     ])

@@ -67,7 +67,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-humble-image-transport-plugins \
     ros-humble-rmw-cyclonedds-cpp \
     ros-humble-teleop-twist-keyboard \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && sed -i '1a #extension GL_ARB_shading_language_420pack : enable' /opt/ros/humble/share/rviz_rendering/ogre_media/materials/glsl120/indexed_8bit_image.frag \
+    && sed -i 's/uniform sampler2D eight_bit_image;/layout(binding = 0) uniform sampler2D eight_bit_image;/' /opt/ros/humble/share/rviz_rendering/ogre_media/materials/glsl120/indexed_8bit_image.frag \
+    && sed -i 's/uniform sampler1D palette;/layout(binding = 1) uniform sampler1D palette;/' /opt/ros/humble/share/rviz_rendering/ogre_media/materials/glsl120/indexed_8bit_image.frag
 
 # Install AI, Computer Vision, and Kinematics Python libraries
 # Using pre-compiled PyTorch wheels with CPU/CUDA compatibility
@@ -108,10 +111,13 @@ RUN chmod +x /entrypoint.sh
 USER $USERNAME
 WORKDIR /home/agv/agv_ws
 
-# Setup user bashrc for local workspace sourcing
+# Setup user bashrc for local workspace sourcing & clean Gazebo / X11 GUI environment
 RUN echo "if [ -f /home/agv/agv_ws/install/setup.bash ]; then source /home/agv/agv_ws/install/setup.bash; fi" >> ~/.bashrc \
-    && echo "export GAZEBO_MODEL_PATH=\$GAZEBO_MODEL_PATH:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models:/usr/share/gazebo-11/models" >> ~/.bashrc \
-    && echo "export GAZEBO_RESOURCE_PATH=\$GAZEBO_RESOURCE_PATH:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/worlds" >> ~/.bashrc
+    && echo "export GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim" >> ~/.bashrc \
+    && echo "export GAZEBO_MODEL_PATH=/usr/share/gazebo-11/models:/home/agv/agv_ws/src/agv_sim/models:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models" >> ~/.bashrc \
+    && echo "export GAZEBO_MODEL_DATABASE_URI=''" >> ~/.bashrc \
+    && echo "export XDG_RUNTIME_DIR=/tmp/runtime-agv && mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv 2>/dev/null || true" >> ~/.bashrc \
+    && echo "export QT_QPA_PLATFORM=xcb" >> ~/.bashrc
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/bin/bash"]

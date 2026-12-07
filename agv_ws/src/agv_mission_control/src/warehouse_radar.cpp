@@ -28,16 +28,22 @@ void WarehouseRadarWidget::updateRobotPose(double x, double y, double yaw)
     robot_y_ = y;
     robot_yaw_ = yaw;
 
-    trajectory_history_.emplace_back(x, y);
-    if (trajectory_history_.size() > 300) {
-        trajectory_history_.erase(trajectory_history_.begin());
+    if (trajectory_history_.empty() ||
+        std::hypot(x - trajectory_history_.back().first, y - trajectory_history_.back().second) > 0.04) {
+        trajectory_history_.emplace_back(x, y);
+        if (trajectory_history_.size() > 350) {
+            trajectory_history_.erase(trajectory_history_.begin());
+        }
     }
     update();
 }
 
-void WarehouseRadarWidget::updateLidarScan(const std::vector<std::pair<double, double>> &points)
+void WarehouseRadarWidget::updateLidarScan(double origin_x, double origin_y, float min_range, const std::vector<LidarRaySample> &rays)
 {
-    lidar_points_ = points;
+    laser_origin_x_ = origin_x;
+    laser_origin_y_ = origin_y;
+    lidar_min_range_ = min_range;
+    lidar_rays_ = rays;
     update();
 }
 
@@ -64,16 +70,16 @@ void WarehouseRadarWidget::updateOccupancyGrid(const nav_msgs::msg::OccupancyGri
             QRgb col;
             if (val == 0) {
                 // Free warehouse aisle floor
-                col = qRgba(18, 24, 38, 255);
-            } else if (val == 100) {
-                // Walls & Storage Racks: High-contrast cyan/sky-blue
-                col = qRgba(56, 189, 248, 255);
+                col = qRgba(16, 22, 33, 255);
+            } else if (val >= 80) {
+                // Real SLAM Walls & Storage Racks: Crisp slate-blue structural fill
+                col = qRgba(52, 84, 128, 255);
             } else if (val > 0) {
-                // Inflation safety cost zone: Deep indigo/violet
-                col = qRgba(99, 102, 241, 160);
+                // Subtle occupancy transition
+                col = qRgba(34, 52, 82, 200);
             } else {
-                // Unknown perimeter
-                col = qRgba(10, 14, 22, 255);
+                // Exterior unknown region
+                col = qRgba(10, 14, 21, 255);
             }
             img.setPixel(x, map_height_ - 1 - y, col);
         }
@@ -151,18 +157,18 @@ void WarehouseRadarWidget::paintEvent(QPaintEvent * /*event*/)
     int w = width();
     int h = height();
 
-    // Dark High-Contrast Canvas Background
-    painter.fillRect(0, 0, w, h, QColor(15, 20, 28));
+    // 1. Dark High-Contrast Industrial Canvas Background
+    painter.fillRect(0, 0, w, h, QColor(10, 14, 21));
 
-    // Render Real Occupancy Grid Map from Nav2 Map Server
+    // 2. Real Occupancy Grid Map from Nav2 Map Server (/map)
     if (has_map_ && !map_pixmap_.isNull()) {
         auto [tlx, tly] = worldToScreen(map_origin_x_, map_origin_y_ + map_height_ * map_resolution_);
         auto [brx, bry] = worldToScreen(map_origin_x_ + map_width_ * map_resolution_, map_origin_y_);
         painter.drawPixmap(QRectF(tlx, tly, brx - tlx, bry - tly).toRect(), map_pixmap_);
     }
 
-    // Draw Grid Lines (every 2m)
-    QPen grid_pen(QColor(35, 45, 62), 1, Qt::DotLine);
+    // 3. Coordinate Metric Grid Lines (every 2m)
+    QPen grid_pen(QColor(30, 42, 58, 170), 1, Qt::DotLine);
     painter.setPen(grid_pen);
     for (int g = -10; g <= 10; g += 2) {
         auto [x1, y1] = worldToScreen(g, -10.0);
@@ -174,158 +180,159 @@ void WarehouseRadarWidget::paintEvent(QPaintEvent * /*event*/)
         painter.drawLine(static_cast<int>(x3), static_cast<int>(y3), static_cast<int>(x4), static_cast<int>(y4));
     }
 
-    // Outer Perimeter Walls (20m x 20m)
-    QPen wall_pen(QColor(80, 105, 140), 4);
-    painter.setPen(wall_pen);
-    painter.setBrush(Qt::NoBrush);
-    auto [p1x, p1y] = worldToScreen(-10.0, 10.0);
-    auto [p2x, p2y] = worldToScreen(10.0, 10.0);
-    auto [p3x, p3y] = worldToScreen(10.0, -10.0);
-    auto [p4x, p4y] = worldToScreen(-10.0, -10.0);
-    QPolygonF wall_poly;
-    wall_poly << QPointF(p1x, p1y) << QPointF(p2x, p2y) << QPointF(p3x, p3y) << QPointF(p4x, p4y);
-    painter.drawPolygon(wall_poly);
+    // 4. REAL 360-Degree /scan LiDAR Visibility Fan, Laser Beams, and Range-Colored Point Cloud
+    if (!lidar_rays_.empty()) {
+        auto [lox, loy] = worldToScreen(laser_origin_x_, laser_origin_y_);
 
-    // Storage Racks
-    QPen rack_pen(QColor(40, 75, 130), 2);
-    QBrush rack_brush(QColor(25, 45, 80, 220));
-    painter.setPen(rack_pen);
-    painter.setBrush(rack_brush);
+        // 4a. Translucent 360-degree free-space laser scan visibility polygon
+        QPolygonF scan_fan;
+        scan_fan.reserve(static_cast<int>(lidar_rays_.size()) + 2);
+        for (const auto &ray : lidar_rays_) {
+            auto [hx, hy] = worldToScreen(ray.wx, ray.wy);
+            scan_fan << QPointF(hx, hy);
+        }
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QBrush(QColor(0, 235, 170, 24)));
+        painter.drawPolygon(scan_fan);
 
-    struct Rack { double x, y, w, h; };
-    std::vector<Rack> racks = {
-        {-5.0, 3.5, 6.0, 1.2},
-        {3.0, 3.5, 6.0, 1.2},
-        {-5.0, -3.5, 6.0, 1.2},
-        {3.0, -3.5, 6.0, 1.2}
-    };
-    for (const auto &r : racks) {
-        auto [tlx, tly] = worldToScreen(r.x - r.w / 2.0, r.y + r.h / 2.0);
-        auto [brx, bry] = worldToScreen(r.x + r.w / 2.0, r.y - r.h / 2.0);
-        painter.drawRect(QRectF(tlx, tly, brx - tlx, bry - tly));
+        // 4b. Radial 2D LiDAR laser beams from laser_frame turret to real hits
+        size_t ray_step = std::max<size_t>(1, lidar_rays_.size() / 96);
+        for (size_t i = 0; i < lidar_rays_.size(); i += ray_step) {
+            const auto &ray = lidar_rays_[i];
+            auto [hx, hy] = worldToScreen(ray.wx, ray.wy);
+            QColor beam_col;
+            if (ray.hit && ray.range < 1.0f) {
+                beam_col = QColor(255, 60, 80, 75);
+            } else if (ray.hit && ray.range < 2.2f) {
+                beam_col = QColor(255, 180, 0, 55);
+            } else {
+                beam_col = QColor(0, 235, 175, 38);
+            }
+            painter.setPen(QPen(beam_col, 1.0));
+            painter.drawLine(QPointF(lox, loy), QPointF(hx, hy));
+        }
+
+        // 4c. Full-resolution 640-beam LiDAR obstacle surface returns
+        painter.setPen(Qt::NoPen);
+        for (const auto &ray : lidar_rays_) {
+            if (!ray.hit) continue;
+            auto [hx, hy] = worldToScreen(ray.wx, ray.wy);
+            QColor hit_col;
+            double pt_rad = 1.9;
+            if (ray.range < 1.0f) {
+                hit_col = QColor(255, 55, 85, 245);
+                pt_rad = 2.4;
+            } else if (ray.range < 2.2f) {
+                hit_col = QColor(255, 185, 15, 235);
+                pt_rad = 2.1;
+            } else {
+                hit_col = QColor(0, 255, 155, 230);
+            }
+            painter.setBrush(hit_col);
+            painter.drawEllipse(QPointF(hx, hy), pt_rad, pt_rad);
+        }
     }
 
-    // Structural Column
-    auto [clx, cly] = worldToScreen(-1.25, 0.25);
-    auto [crx, cry] = worldToScreen(-0.75, -0.25);
-    painter.setBrush(QBrush(QColor(60, 75, 95)));
-    painter.drawRect(QRectF(clx, cly, crx - clx, cry - cly));
-
-    // Predefined Warehouse Stations
+    // 5. Predefined Warehouse Stations
     for (size_t i = 0; i < NATIVE_STATIONS.size(); ++i) {
         const auto &st = NATIVE_STATIONS[i];
         auto [sx, sy] = worldToScreen(st.x, st.y);
         QColor st_col(st.color);
 
-        painter.setPen(QPen(st_col, 2, Qt::DashLine));
-        painter.setBrush(QBrush(QColor(st_col.red(), st_col.green(), st_col.blue(), 50)));
-        painter.drawEllipse(QPointF(sx, sy), 14, 14);
+        painter.setPen(QPen(st_col, 1.5, Qt::DashLine));
+        painter.setBrush(QBrush(QColor(st_col.red(), st_col.green(), st_col.blue(), 38)));
+        painter.drawEllipse(QPointF(sx, sy), 12, 12);
 
         painter.setPen(Qt::NoPen);
         painter.setBrush(QBrush(st_col));
-        painter.drawEllipse(QPointF(sx, sy), 5, 5);
+        painter.drawEllipse(QPointF(sx, sy), 4, 4);
 
         painter.setPen(QPen(QColor(220, 230, 245)));
         painter.setFont(QFont("Segoe UI", 8, QFont::Bold));
         painter.drawText(static_cast<int>(sx) + 12, static_cast<int>(sy) + 4, QString("[%1] %2").arg(i + 1).arg(st.name.split(":")[0]));
     }
 
-    // Cargo Pods on Warehouse Floor (Amber Pod Icons)
-    auto draw_pod_icon = [&](double px, double py, const QString &label) {
-        auto [cx, cy] = worldToScreen(px, py);
-        painter.setPen(QPen(QColor(245, 158, 11), 2));
-        painter.setBrush(QBrush(QColor(180, 83, 9, 190)));
-        painter.drawRoundedRect(QRectF(cx - 11, cy - 9, 22, 18), 3, 3);
-        painter.setPen(QPen(QColor(254, 243, 199)));
-        painter.setFont(QFont("Segoe UI", 7, QFont::Bold));
-        painter.drawText(static_cast<int>(cx) - 7, static_cast<int>(cy) + 4, label);
-    };
-    if (!cargo_loaded_) {
-        draw_pod_icon(4.0, 6.5, "P1");
-    }
-    draw_pod_icon(-4.0, -6.5, "P2");
-
-    // Historical Robot Trajectory Trail
+    // 6. Historical Robot Trajectory Trail
     if (trajectory_history_.size() > 1) {
-        QPen trail_pen(QColor(0, 210, 255, 120), 2);
+        QPen trail_pen(QColor(56, 189, 248, 130), 2);
         painter.setPen(trail_pen);
         for (size_t i = 0; i < trajectory_history_.size() - 1; ++i) {
             auto [ax, ay] = worldToScreen(trajectory_history_[i].first, trajectory_history_[i].second);
             auto [bx, by] = worldToScreen(trajectory_history_[i + 1].first, trajectory_history_[i + 1].second);
-            painter.drawLine(static_cast<int>(ax), static_cast<int>(ay), static_cast<int>(bx), static_cast<int>(by));
+            painter.drawLine(QPointF(ax, ay), QPointF(bx, by));
         }
     }
 
-    // Planned Smac 2D Navigation Path
+    // 7. Planned Smac 2D Navigation Path
     if (planned_path_.size() > 1) {
-        QPen path_pen(QColor(255, 50, 120, 230), 3);
+        QPen path_pen(QColor(0, 195, 255, 235), 2.8);
         painter.setPen(path_pen);
         for (size_t i = 0; i < planned_path_.size() - 1; ++i) {
             auto [ax, ay] = worldToScreen(planned_path_[i].first, planned_path_[i].second);
             auto [bx, by] = worldToScreen(planned_path_[i + 1].first, planned_path_[i + 1].second);
-            painter.drawLine(static_cast<int>(ax), static_cast<int>(ay), static_cast<int>(bx), static_cast<int>(by));
+            painter.drawLine(QPointF(ax, ay), QPointF(bx, by));
         }
     }
 
-    // Live 2D LiDAR Points (Glowing Neon Green)
-    if (!lidar_points_.empty()) {
-        QPen lidar_pen(QColor(0, 255, 128, 210), 2);
-        painter.setPen(lidar_pen);
-        for (const auto &pt : lidar_points_) {
-            auto [lx, ly] = worldToScreen(pt.first, pt.second);
-            painter.drawPoint(static_cast<int>(lx), static_cast<int>(ly));
-        }
-    }
-
-    // Target Goal Marker Crosshair
+    // 8. Target Goal Marker Crosshair
     if (has_target_goal_) {
         auto [gx, gy] = worldToScreen(target_x_, target_y_);
         painter.setPen(QPen(QColor(255, 200, 0), 2));
-        painter.setBrush(QBrush(QColor(255, 200, 0, 80)));
+        painter.setBrush(QBrush(QColor(255, 200, 0, 70)));
         painter.drawEllipse(QPointF(gx, gy), 10, 10);
         painter.drawLine(static_cast<int>(gx - 14), static_cast<int>(gy), static_cast<int>(gx + 14), static_cast<int>(gy));
         painter.drawLine(static_cast<int>(gx), static_cast<int>(gy - 14), static_cast<int>(gx), static_cast<int>(gy + 14));
     }
 
-    // AGV Robot Body (Chassis + Laser Hub + Heading Arrow)
+    // 9. AGV Robot Body (Chassis + Physical Forward LiDAR Turret + Heading Arrow)
     auto [rx, ry] = worldToScreen(robot_x_, robot_y_);
     painter.save();
     painter.translate(rx, ry);
     painter.rotate(-robot_yaw_ * 180.0 / M_PI);
 
     double scale = std::min(w, h) / (world_max_ - world_min_);
-    double body_l = 0.8 * scale;
-    double body_w = 0.6 * scale;
+    double body_l = 0.80 * scale;
+    double body_w = 0.60 * scale;
+    double lidar_x_px = 0.28 * scale;
 
-    painter.setPen(QPen(QColor(255, 190, 0), 2));
-    painter.setBrush(QBrush(QColor(230, 160, 0, 230)));
+    painter.setPen(QPen(QColor(255, 195, 0), 2));
+    painter.setBrush(QBrush(QColor(230, 165, 0, 235)));
     painter.drawRoundedRect(QRectF(-body_l / 2.0, -body_w / 2.0, body_l, body_w), 4, 4);
 
     if (cargo_loaded_) {
-        // Draw physical cargo pod carried on top deck
         painter.setPen(QPen(QColor(0, 255, 200), 2));
         painter.setBrush(QBrush(QColor(0, 180, 150, 220)));
-        painter.drawRoundedRect(QRectF(-body_l * 0.35, -body_w * 0.35, body_l * 0.70, body_w * 0.70), 2, 2);
+        painter.drawRoundedRect(QRectF(-body_l * 0.40, -body_w * 0.40, body_l * 0.80, body_w * 0.80), 2, 2);
     }
 
-    QPen arrow_pen(QColor(15, 20, 25), 3);
+    QPen arrow_pen(QColor(15, 20, 25), 2.5);
     painter.setPen(arrow_pen);
-    painter.drawLine(static_cast<int>(-body_l / 4.0), 0, static_cast<int>(body_l / 2.2), 0);
-    painter.drawLine(static_cast<int>(body_l / 2.2), 0, static_cast<int>(body_l / 4.0), static_cast<int>(-body_w / 4.0));
-    painter.drawLine(static_cast<int>(body_l / 2.2), 0, static_cast<int>(body_l / 4.0), static_cast<int>(body_w / 4.0));
+    painter.drawLine(QPointF(-body_l / 4.0, 0), QPointF(body_l / 3.0, 0));
 
-    painter.setPen(QPen(QColor(0, 210, 255), 2));
-    painter.setBrush(QBrush(QColor(0, 120, 200)));
-    painter.drawEllipse(QPointF(0, 0), 4, 4);
+    // Physical forward-mounted 2D LiDAR sensor turret (+0.28m)
+    painter.setPen(QPen(QColor(0, 240, 255), 1.8));
+    painter.setBrush(QBrush(QColor(10, 110, 220)));
+    painter.drawEllipse(QPointF(lidar_x_px, 0), 4.0, 4.0);
 
     painter.restore();
 
-    // Canvas Border
-    painter.setPen(QPen(QColor(50, 70, 95), 2));
+    // 10. Canvas Border & Live LiDAR Telemetry Header
+    painter.setPen(QPen(QColor(48, 65, 90), 2));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(1, 1, w - 2, h - 2);
 
-    painter.setPen(QPen(QColor(140, 160, 190)));
-    painter.setFont(QFont("Segoe UI", 9));
-    painter.drawText(12, 22, "NATIVE C++ RADAR - CLICK TO DISPATCH AGV DIRECTLY");
+    painter.setPen(QPen(QColor(165, 185, 210)));
+    painter.setFont(QFont("Segoe UI", 8, QFont::Bold));
+    painter.drawText(12, 20, "LIVE 360° /scan LIDAR + SLAM MAP (CLICK TO DISPATCH)");
+
+    if (!lidar_rays_.empty()) {
+        QString lidar_stat = QString("LiDAR: %1 rays | Min: %2 m")
+            .arg(lidar_rays_.size())
+            .arg(static_cast<double>(lidar_min_range_), 0, 'f', 2);
+        QColor stat_col = (lidar_min_range_ < 1.0f) ? QColor(255, 80, 100)
+                        : (lidar_min_range_ < 2.2f) ? QColor(255, 190, 40)
+                        : QColor(52, 211, 153);
+        painter.setPen(QPen(stat_col));
+        painter.drawText(w - 195, 20, lidar_stat);
+    }
 }

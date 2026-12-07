@@ -25,6 +25,8 @@
 #include "std_msgs/msg/float32.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "nav2_msgs/action/navigate_to_pose.hpp"
+#include "tf2_ros/buffer.h"
+#include "tf2_ros/transform_listener.h"
 
 #include "agv_mission_control/warehouse_radar.hpp"
 
@@ -93,6 +95,8 @@ private:
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr lift_height_sub_;
     rclcpp_action::Client<NavigateToPose>::SharedPtr nav_client_;
     GoalHandleNav::SharedPtr active_goal_handle_{nullptr};
+    std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
+    std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
     // Telemetry State
     double robot_x_{0.0};

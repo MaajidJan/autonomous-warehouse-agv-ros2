@@ -17,7 +17,9 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image, LaserScan, CameraInfo
-from std_msgs.msg import Float32, Bool
+from std_msgs.msg import Float32, Bool, ColorRGBA
+from geometry_msgs.msg import Point
+from visualization_msgs.msg import Marker
 from cv_bridge import CvBridge
 
 try:
@@ -57,8 +59,11 @@ class YoloLidarFusionNode(Node):
 
         # Intrinsic camera calibration
         self.fx = 554.25
+        self.fy = 554.25
         self.cx = 320.0
+        self.cy = 240.0
         self.latest_scan = None
+        self.last_ray_pub_time = 0.0
 
         self.frame_count = 0
         self.last_fps_time = time.time()
@@ -115,6 +120,7 @@ class YoloLidarFusionNode(Node):
         self.speed_scale_pub = self.create_publisher(Float32, '/perception/speed_scale', 10)
         self.alert_pub = self.create_publisher(Bool, '/perception/safety_zone_alert', 10)
         self.annotated_pub = self.create_publisher(Image, '/perception/annotated_image', 10)
+        self.lidar_rays_pub = self.create_publisher(Marker, '/perception/lidar_rays', 10)
 
         self.get_logger().info("Camera + 2D LiDAR Azimuth Sensor Fusion Node Ready.")
 
@@ -122,9 +128,52 @@ class YoloLidarFusionNode(Node):
         if msg.k[0] > 0.0:
             self.fx = float(msg.k[0])
             self.cx = float(msg.k[2])
+        if msg.k[4] > 0.0:
+            self.fy = float(msg.k[4])
+            self.cy = float(msg.k[5])
 
     def scan_cb(self, msg: LaserScan):
         self.latest_scan = msg
+        now = time.time()
+        if (now - self.last_ray_pub_time) >= 0.08 and self.lidar_rays_pub.get_subscription_count() > 0:
+            self.last_ray_pub_time = now
+            self.publish_lidar_rays(msg)
+
+    def publish_lidar_rays(self, scan: LaserScan):
+        """Publishes real 360-degree 3D laser beam lines from laser_frame to obstacle hits."""
+        marker = Marker()
+        marker.header = scan.header
+        if not marker.header.frame_id:
+            marker.header.frame_id = 'laser_frame'
+        marker.ns = 'lidar_rays'
+        marker.id = 0
+        marker.type = Marker.LINE_LIST
+        marker.action = Marker.ADD
+        marker.scale.x = 0.012
+        marker.pose.orientation.w = 1.0
+
+        origin = Point(x=0.0, y=0.0, z=0.0)
+        step = max(1, len(scan.ranges) // 160)
+        for i in range(0, len(scan.ranges), step):
+            r = scan.ranges[i]
+            if not (math.isfinite(r) and scan.range_min < r < scan.range_max):
+                continue
+            ang = scan.angle_min + i * scan.angle_increment
+            end_pt = Point(x=float(r * math.cos(ang)), y=float(r * math.sin(ang)), z=0.0)
+
+            if r < self.stop_dist:
+                col = ColorRGBA(r=1.0, g=0.20, b=0.30, a=0.75)
+            elif r < self.slow_dist:
+                col = ColorRGBA(r=1.0, g=0.70, b=0.05, a=0.60)
+            else:
+                col = ColorRGBA(r=0.0, g=0.95, b=0.65, a=0.32)
+
+            marker.points.append(origin)
+            marker.points.append(end_pt)
+            marker.colors.append(col)
+            marker.colors.append(col)
+
+        self.lidar_rays_pub.publish(marker)
 
     def get_lidar_distance_in_azimuth(self, angle_min_rad: float, angle_max_rad: float) -> tuple:
         """
@@ -245,33 +294,69 @@ class YoloLidarFusionNode(Node):
         return detections
 
     def draw_lidar_hud_overlay(self, cv_img: np.ndarray, min_dist: float, mode_str: str):
-        """Draws top telemetry HUD bar and bottom-right mini polar 2D LiDAR radar."""
+        """Projects real /scan LiDAR laser returns directly onto the camera image + top telemetry HUD."""
         h, w = cv_img.shape[:2]
-        # Top translucent HUD banner
+
+        # 1. Pinhole projection of real /scan LiDAR rays into camera optical frame
+        if self.latest_scan is not None:
+            scan = self.latest_scan
+            x_lidar_base = 0.28
+            x_cam_base = 0.39
+            prev_uv = None
+            prev_r = None
+            for i, r in enumerate(scan.ranges):
+                if not (math.isfinite(r) and scan.range_min < r < scan.range_max):
+                    prev_uv = None
+                    continue
+                theta_l = scan.angle_min + i * scan.angle_increment
+                x_c = (x_lidar_base + r * math.cos(theta_l)) - x_cam_base
+                y_c = r * math.sin(theta_l)
+                if x_c <= 0.12:
+                    prev_uv = None
+                    continue
+                u = int(self.cx - self.fx * (y_c / x_c))
+                # Project onto obstacle mid-body height relative to camera optical axis (z=0.18m above floor)
+                v = int(self.cy + self.fy * (0.04 / x_c))
+                if 0 <= u < w and 32 <= v < h:
+                    pt_col = (50, 50, 255) if r < self.stop_dist else ((0, 185, 255) if r < self.slow_dist else (150, 255, 0))
+                    cv2.circle(cv_img, (u, v), 2, pt_col, -1)
+                    if prev_uv is not None and prev_r is not None and abs(r - prev_r) < 0.30 and abs(u - prev_uv[0]) < 24:
+                        cv2.line(cv_img, prev_uv, (u, v), pt_col, 1, cv2.LINE_AA)
+                    prev_uv = (u, v)
+                    prev_r = r
+                else:
+                    prev_uv = None
+
+        # 2. Top translucent HUD banner
         overlay = cv_img.copy()
         cv2.rectangle(overlay, (0, 0), (w, 30), (15, 20, 28), -1)
         cv2.addWeighted(overlay, 0.78, cv_img, 0.22, 0, cv_img)
 
         dist_str = f"{min_dist:.2f}m" if min_dist < 30.0 else "CLEAR"
-        hud_txt = f"{mode_str} | FPS: {self.fps:.1f} | FUSED MIN RANGE: {dist_str}"
-        cv2.putText(cv_img, hud_txt, (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (88, 166, 255), 1, cv2.LINE_AA)
+        hud_txt = f"{mode_str} | FPS: {self.fps:.1f} | LIDAR MIN: {dist_str}"
+        cv2.putText(cv_img, hud_txt, (10, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.46, (88, 166, 255), 1, cv2.LINE_AA)
 
-        # Mini polar LiDAR sector overlay in bottom-right corner
+        # 3. Crisp 360-degree mini LiDAR sweep in bottom-right corner with laser rays
         if self.latest_scan is not None:
-            rcx, rcy, rad = w - 58, h - 58, 46
-            cv2.circle(cv_img, (rcx, rcy), rad, (22, 27, 34), -1)
-            cv2.circle(cv_img, (rcx, rcy), rad, (60, 75, 95), 1)
-            cv2.circle(cv_img, (rcx, rcy), rad // 2, (40, 50, 65), 1)
+            rcx, rcy, rad = w - 62, h - 62, 50
+            cv2.circle(cv_img, (rcx, rcy), rad, (14, 19, 27), -1)
+            cv2.circle(cv_img, (rcx, rcy), rad, (65, 90, 120), 1, cv2.LINE_AA)
+            cv2.circle(cv_img, (rcx, rcy), rad // 2, (35, 50, 70), 1, cv2.LINE_AA)
             scan = self.latest_scan
-            step = max(1, len(scan.ranges) // 72)
+            step = max(1, len(scan.ranges) // 90)
             for i in range(0, len(scan.ranges), step):
                 r = scan.ranges[i]
-                if math.isfinite(r) and scan.range_min < r < 6.0:
+                if math.isfinite(r) and scan.range_min < r:
+                    r_clamp = min(r, 8.0)
                     ang = scan.angle_min + i * scan.angle_increment
-                    px = int(rcx - (r / 6.0) * rad * math.sin(ang))
-                    py = int(rcy - (r / 6.0) * rad * math.cos(ang))
-                    pt_col = (0, 0, 255) if r < 1.0 else ((0, 200, 255) if r < 2.2 else (0, 255, 128))
-                    cv2.circle(cv_img, (px, py), 1, pt_col, -1)
+                    px = int(rcx - (r_clamp / 8.0) * rad * math.sin(ang))
+                    py = int(rcy - (r_clamp / 8.0) * rad * math.cos(ang))
+                    if i % (step * 3) == 0:
+                        cv2.line(cv_img, (rcx, rcy), (px, py), (35, 95, 75), 1)
+                    if r < 8.0:
+                        pt_col = (50, 50, 255) if r < 1.0 else ((0, 190, 255) if r < 2.2 else (130, 255, 0))
+                        cv2.circle(cv_img, (px, py), 1, pt_col, -1)
+            cv2.circle(cv_img, (rcx, rcy), 3, (0, 200, 255), -1)
 
     def image_cb(self, msg: Image):
         try:

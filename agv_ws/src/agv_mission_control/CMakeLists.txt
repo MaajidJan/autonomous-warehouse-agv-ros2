@@ -20,6 +20,8 @@ find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(Qt5 REQUIRED COMPONENTS Widgets Core Gui)
 
@@ -57,6 +59,8 @@ ament_target_dependencies(agv_mission_control_node
   sensor_msgs
   std_msgs
   nav2_msgs
+  tf2
+  tf2_ros
   cv_bridge
 )
 

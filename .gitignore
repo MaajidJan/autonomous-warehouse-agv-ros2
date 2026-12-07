@@ -5,6 +5,8 @@ agv_ws/log/
 __pycache__/
 *.pyc
 
-# IDE / OS files
+# IDE / OS / Office temp files
 .vscode/
 Thumbs.db
+~$*
+*.tmp

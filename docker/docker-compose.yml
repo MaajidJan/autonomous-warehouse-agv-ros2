@@ -22,7 +22,11 @@ services:
     environment:
       - DISPLAY=${DISPLAY:-:0}
       - WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}
-      - XDG_RUNTIME_DIR=/mnt/wslg/runtime-dir
+      - XDG_RUNTIME_DIR=/tmp/runtime-agv
+      - QT_QPA_PLATFORM=xcb
+      - GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim
+      - GAZEBO_MODEL_PATH=/usr/share/gazebo-11/models:/home/agv/agv_ws/src/agv_sim/models:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models
+      - GAZEBO_MODEL_DATABASE_URI=
       - PULSE_SERVER=/mnt/wslg/PulseServer
       - LD_LIBRARY_PATH=/usr/lib/wsl/lib
       - LIBGL_ALWAYS_SOFTWARE=0

@@ -19,6 +19,9 @@ extern const std::vector<WarehouseStation> NATIVE_STATIONS;
 AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, QWidget *parent)
     : QMainWindow(parent), node_(node)
 {
+    tf_buffer_ = std::make_unique<tf2_ros::Buffer>(node_->get_clock());
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+
     // ROS 2 Interfaces
     cmd_pub_ = node_->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
     actuator_cmd_pub_ = node_->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel_actuator", 10);
@@ -112,18 +115,45 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
         });
 
     scan_sub_ = node_->create_subscription<sensor_msgs::msg::LaserScan>(
-        "/scan", 10,
+        "/scan", rclcpp::SensorDataQoS(),
         [this](const sensor_msgs::msg::LaserScan::SharedPtr msg) {
-            std::vector<std::pair<double, double>> pts;
-            pts.reserve(msg->ranges.size() / 4);
-            for (size_t i = 0; i < msg->ranges.size(); i += 4) {
-                float r = msg->ranges[i];
-                if (r > msg->range_min && r < msg->range_max) {
-                    double angle = robot_yaw_ + (msg->angle_min + i * msg->angle_increment);
-                    pts.emplace_back(robot_x_ + r * std::cos(angle), robot_y_ + r * std::sin(angle));
+            double lx = robot_x_ + 0.28 * std::cos(robot_yaw_);
+            double ly = robot_y_ + 0.28 * std::sin(robot_yaw_);
+            double lyaw = robot_yaw_;
+
+            const std::string src_frame = msg->header.frame_id.empty() ? "laser_frame" : msg->header.frame_id;
+            if (tf_buffer_) {
+                try {
+                    auto tf_stamped = tf_buffer_->lookupTransform("map", src_frame, tf2::TimePointZero);
+                    lx = tf_stamped.transform.translation.x;
+                    ly = tf_stamped.transform.translation.y;
+                    const auto &q = tf_stamped.transform.rotation;
+                    lyaw = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+                } catch (const tf2::TransformException &) {
+                    // Fallback to kinematic +0.28m turret offset before TF tree warms up
                 }
             }
-            radar_widget_->updateLidarScan(pts);
+
+            std::vector<LidarRaySample> rays;
+            rays.reserve(msg->ranges.size());
+            float min_r = msg->range_max;
+
+            for (size_t i = 0; i < msg->ranges.size(); ++i) {
+                float r = msg->ranges[i];
+                double angle = lyaw + (msg->angle_min + static_cast<double>(i) * msg->angle_increment);
+                bool valid_hit = std::isfinite(r) && (r > msg->range_min) && (r < msg->range_max);
+                float draw_r = valid_hit ? r : std::min(msg->range_max, 14.0f);
+                if (valid_hit && r < min_r) {
+                    min_r = r;
+                }
+                rays.push_back(LidarRaySample{
+                    lx + static_cast<double>(draw_r) * std::cos(angle),
+                    ly + static_cast<double>(draw_r) * std::sin(angle),
+                    draw_r,
+                    valid_hit
+                });
+            }
+            radar_widget_->updateLidarScan(lx, ly, min_r, rays);
         });
 
     path_sub_ = node_->create_subscription<nav_msgs::msg::Path>(
@@ -736,6 +766,20 @@ void AGVMissionControlWindow::processRosEvents()
             spin_timer_->stop();
         }
         return;
+    }
+
+    // Real-time 30 Hz map -> base_footprint TF tracking (eliminates 1 Hz AMCL pose lag)
+    if (tf_buffer_) {
+        try {
+            auto tf_robot = tf_buffer_->lookupTransform("map", "base_footprint", tf2::TimePointZero);
+            has_amcl_pose_ = true;
+            robot_x_ = tf_robot.transform.translation.x;
+            robot_y_ = tf_robot.transform.translation.y;
+            const auto &q = tf_robot.transform.rotation;
+            robot_yaw_ = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+            radar_widget_->updateRobotPose(robot_x_, robot_y_, robot_yaw_);
+        } catch (const tf2::TransformException &) {
+        }
     }
 
     pose_label_->setText(QString("📍 Pose: (%1m, %2m, %3°)")
