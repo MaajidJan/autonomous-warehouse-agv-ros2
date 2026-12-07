@@ -61,9 +61,9 @@ Complete developer reference for the **Autonomous Warehouse AGV** ROS 2 stack (`
 | `/emergency_stop` | `std_msgs/Bool` | Event/30 Hz | `agv_mission_control_node` | `agv_mission_control_node` | Hard E-stop actuator isolation |
 
 ### ROS 2 Actions & Services
-- **Action `/navigate_to_pose`** (`nav2_msgs/action/NavigateToPose`): Server = `bt_navigator`, Client = `agv_mission_control_node`, `cep_evaluator.py`.
+- **Action `/navigate_to_pose`** (`nav2_msgs/action/NavigateToPose`): Server = `bt_navigator`, Client = `agv_mission_control_node`.
 - **Service `/apply_joint_effort`** (`gazebo_msgs/srv/ApplyJointEffort`): Used by `agv_cargo_node` to physically actuate `lift_joint`.
-- **Service `/gazebo/model_states`** / **`/spawn_entity`**: Used for ground-truth evaluation and Task 4 dynamic unmapped obstacle injection.
+- **Service `/gazebo/model_states`** / **`/spawn_entity`**: Used for ground-truth benchmarking and dynamic unmapped obstacle injection.
 
 ---
 
