@@ -15,6 +15,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "geometry_msgs/msg/pose2_d.hpp"
 #include "geometry_msgs/msg/pose_with_covariance_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
 #include "nav_msgs/msg/path.hpp"
@@ -23,6 +24,7 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/float32.hpp"
+#include "std_msgs/msg/int32.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "nav2_msgs/action/navigate_to_pose.hpp"
 #include "tf2_ros/buffer.h"
@@ -90,9 +92,16 @@ private:
     rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr alert_sub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr dock_sub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr cargo_cmd_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr agv2_cmd_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr asrs_cmd_pub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr cargo_status_sub_;
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr cargo_mass_sub_;
     rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr lift_height_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr agv2_state_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr agv2_pose_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr asrs_state_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::Pose2D>::SharedPtr asrs_pose_sub_;
+    rclcpp::Subscription<std_msgs::msg::Int32>::SharedPtr wms_completed_sub_;
     rclcpp_action::Client<NavigateToPose>::SharedPtr nav_client_;
     GoalHandleNav::SharedPtr active_goal_handle_{nullptr};
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
@@ -176,6 +185,9 @@ private:
     QSlider *angular_slider_{nullptr};
     QLabel *linear_val_lbl_{nullptr};
     QLabel *angular_val_lbl_{nullptr};
+    QLabel *agv2_status_lbl_{nullptr};
+    QLabel *asrs_status_lbl_{nullptr};
+    QLabel *wms_count_lbl_{nullptr};
 
     QLabel *led_gazebo_{nullptr};
     QLabel *led_ekf_{nullptr};

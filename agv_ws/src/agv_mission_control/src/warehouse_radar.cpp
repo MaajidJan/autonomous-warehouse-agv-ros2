@@ -38,6 +38,24 @@ void WarehouseRadarWidget::updateRobotPose(double x, double y, double yaw)
     update();
 }
 
+void WarehouseRadarWidget::updateAgv2Pose(double x, double y, double yaw)
+{
+    agv2_x_ = x;
+    agv2_y_ = y;
+    agv2_yaw_ = yaw;
+    has_agv2_ = true;
+    update();
+}
+
+void WarehouseRadarWidget::updateCranePose(double x, double y, double z)
+{
+    crane_x_ = x;
+    crane_y_ = y;
+    crane_z_ = z;
+    has_crane_ = true;
+    update();
+}
+
 void WarehouseRadarWidget::updateLidarScan(double origin_x, double origin_y, float min_range, const std::vector<LidarRaySample> &rays)
 {
     laser_origin_x_ = origin_x;
@@ -246,6 +264,42 @@ void WarehouseRadarWidget::paintEvent(QPaintEvent * /*event*/)
     };
     draw_conveyor(6.20, 6.50, QColor(220, 60, 70), "INBOUND CONVEYOR");
     draw_conveyor(-6.20, -6.50, QColor(16, 185, 129), "OUTBOUND CONVEYOR");
+
+    // 4.6. Live AS/RS High-Bay Stacker Crane on Rail (y=4.55)
+    if (has_crane_) {
+        auto [r1x, r1y] = worldToScreen(0.5, 4.55);
+        auto [r2x, r2y] = worldToScreen(7.6, 4.55);
+        painter.setPen(QPen(QColor(245, 180, 15, 130), 2, Qt::DashLine));
+        painter.drawLine(QPointF(r1x, r1y), QPointF(r2x, r2y));
+
+        auto [cx, cy] = worldToScreen(crane_x_, crane_y_);
+        painter.setPen(QPen(QColor(250, 204, 21), 2));
+        painter.setBrush(QBrush(QColor(202, 138, 4, 210)));
+        painter.drawRoundedRect(QRectF(cx - 10, cy - 7, 20, 14), 2, 2);
+        painter.setPen(QPen(QColor(254, 240, 138)));
+        painter.setFont(QFont("Segoe UI", 7, QFont::Bold));
+        painter.drawText(static_cast<int>(cx) - 18, static_cast<int>(cy) - 10, QString("CRANE Z=%1m").arg(crane_z_, 0, 'f', 1));
+    }
+
+    // 4.7. Live AGV-2 Autonomous Fleet Shuttle
+    if (has_agv2_) {
+        auto [a2x, a2y] = worldToScreen(agv2_x_, agv2_y_);
+        painter.save();
+        painter.translate(a2x, a2y);
+        painter.rotate(-agv2_yaw_ * 180.0 / M_PI);
+        double sc = std::min(w, h) / (world_max_ - world_min_);
+        double bl = 0.80 * sc;
+        double bw = 0.60 * sc;
+        painter.setPen(QPen(QColor(56, 189, 248), 2));
+        painter.setBrush(QBrush(QColor(14, 116, 144, 225)));
+        painter.drawRoundedRect(QRectF(-bl / 2.0, -bw / 2.0, bl, bw), 4, 4);
+        painter.setPen(QPen(QColor(255, 255, 255), 2));
+        painter.drawLine(QPointF(-bl / 4.0, 0), QPointF(bl / 3.0, 0));
+        painter.restore();
+        painter.setPen(QPen(QColor(125, 211, 252)));
+        painter.setFont(QFont("Segoe UI", 7, QFont::Bold));
+        painter.drawText(static_cast<int>(a2x) + 10, static_cast<int>(a2y) - 8, "AGV-2");
+    }
 
     // 5. Predefined Warehouse Stations
     for (size_t i = 0; i < NATIVE_STATIONS.size(); ++i) {

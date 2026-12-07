@@ -33,6 +33,8 @@ public:
     explicit WarehouseRadarWidget(QWidget *parent = nullptr);
 
     void updateRobotPose(double x, double y, double yaw);
+    void updateAgv2Pose(double x, double y, double yaw);
+    void updateCranePose(double x, double y, double z);
     void updateLidarScan(double origin_x, double origin_y, float min_range, const std::vector<LidarRaySample> &rays);
     void updatePath(const std::vector<std::pair<double, double>> &path);
     void updateOccupancyGrid(const nav_msgs::msg::OccupancyGrid::SharedPtr &grid);
@@ -57,6 +59,14 @@ private:
     double robot_x_{0.0};
     double robot_y_{0.0};
     double robot_yaw_{0.0};
+    double agv2_x_{-1.5};
+    double agv2_y_{-1.4};
+    double agv2_yaw_{0.0};
+    bool has_agv2_{false};
+    double crane_x_{7.25};
+    double crane_y_{4.55};
+    double crane_z_{1.20};
+    bool has_crane_{false};
     double laser_origin_x_{0.28};
     double laser_origin_y_{0.0};
     float lidar_min_range_{30.0f};

@@ -148,6 +148,7 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=default_nav2_params, description='Nav2 parameter yaml'),
         SetEnvironmentVariable('XDG_RUNTIME_DIR', xdg_dir),
         SetEnvironmentVariable('QT_QPA_PLATFORM', 'xcb'),
+        SetEnvironmentVariable('MESA_D3D12_DEFAULT_ADAPTER_NAME', 'NVIDIA'),
         SetEnvironmentVariable('GAZEBO_MODEL_DATABASE_URI', ''),
 
         sim_launch,

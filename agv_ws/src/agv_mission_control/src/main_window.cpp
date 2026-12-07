@@ -235,8 +235,46 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
             speed_scale_ = msg->data;
         });
 
-    // Industrial Cargo Handling & Electric Lift Interfaces
+    // Industrial Cargo Handling & Multi-Machine Fleet PLC Interfaces
     cargo_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/agv/cargo_cmd", 10);
+    agv2_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/agv2/cmd", 10);
+    asrs_cmd_pub_ = node_->create_publisher<std_msgs::msg::String>("/asrs/cmd", 10);
+
+    agv2_state_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/agv2/state", 10,
+        [this](const std_msgs::msg::String::SharedPtr msg) {
+            if (agv2_status_lbl_) {
+                agv2_status_lbl_->setText(QString("AGV-2 Fleet Shuttle: %1").arg(QString::fromStdString(msg->data)));
+            }
+        });
+
+    agv2_pose_sub_ = node_->create_subscription<geometry_msgs::msg::Pose2D>(
+        "/agv2/pose", 10,
+        [this](const geometry_msgs::msg::Pose2D::SharedPtr msg) {
+            if (radar_widget_) radar_widget_->updateAgv2Pose(msg->x, msg->y, msg->theta);
+        });
+
+    asrs_state_sub_ = node_->create_subscription<std_msgs::msg::String>(
+        "/asrs/state", 10,
+        [this](const std_msgs::msg::String::SharedPtr msg) {
+            if (asrs_status_lbl_) {
+                asrs_status_lbl_->setText(QString("AS/RS Shelf Crane: %1").arg(QString::fromStdString(msg->data)));
+            }
+        });
+
+    asrs_pose_sub_ = node_->create_subscription<geometry_msgs::msg::Pose2D>(
+        "/asrs/pose", 10,
+        [this](const geometry_msgs::msg::Pose2D::SharedPtr msg) {
+            if (radar_widget_) radar_widget_->updateCranePose(msg->x, msg->y, msg->theta);
+        });
+
+    wms_completed_sub_ = node_->create_subscription<std_msgs::msg::Int32>(
+        "/wms/completed_pallets", 10,
+        [this](const std_msgs::msg::Int32::SharedPtr msg) {
+            if (wms_count_lbl_) {
+                wms_count_lbl_->setText(QString("WMS Pallets Delivered: %1").arg(msg->data));
+            }
+        });
 
     cargo_status_sub_ = node_->create_subscription<std_msgs::msg::String>(
         "/agv/cargo_status", 10,
@@ -692,6 +730,56 @@ void AGVMissionControlWindow::initUi()
     teleop_l->addLayout(slider_l);
 
     col3_layout->addWidget(teleop_box);
+
+    // Unified Multi-Machine Warehouse Fleet & AS/RS Crane Control Panel
+    auto fleet_box = new QGroupBox("FLEET & WAREHOUSE MACHINES (AGV-2 + AS/RS CRANE)");
+    auto fleet_l = new QVBoxLayout(fleet_box);
+    agv2_status_lbl_ = new QLabel("AGV-2 Fleet Shuttle: IDLE");
+    agv2_status_lbl_->setStyleSheet("color: #38bdf8; font-weight: bold; font-size: 10px;");
+    asrs_status_lbl_ = new QLabel("AS/RS Shelf Crane: IDLE");
+    asrs_status_lbl_->setStyleSheet("color: #facc15; font-weight: bold; font-size: 10px;");
+    wms_count_lbl_ = new QLabel("WMS Pallets Delivered: 0");
+    wms_count_lbl_->setStyleSheet("color: #34d399; font-weight: bold; font-size: 10px;");
+    fleet_l->addWidget(agv2_status_lbl_);
+    fleet_l->addWidget(asrs_status_lbl_);
+    fleet_l->addWidget(wms_count_lbl_);
+
+    auto btn_agv2_start = new QPushButton("▶ START AGV-2 AUTO-LOOP");
+    btn_agv2_start->setStyleSheet("background-color: #0284c7; border-color: #38bdf8; padding: 6px;");
+    connect(btn_agv2_start, &QPushButton::clicked, this, [this]() {
+        std_msgs::msg::String m; m.data = "START_LOOP";
+        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
+        logEvent("Fleet Command: AGV-2 Autonomous Pick-and-Drop Loop STARTED.");
+    });
+    fleet_l->addWidget(btn_agv2_start);
+
+    auto agv2_row = new QHBoxLayout();
+    auto btn_agv2_pause = new QPushButton("⏸ PAUSE AGV-2");
+    btn_agv2_pause->setStyleSheet("padding: 5px;");
+    connect(btn_agv2_pause, &QPushButton::clicked, this, [this]() {
+        std_msgs::msg::String m; m.data = "PAUSE";
+        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
+    });
+    auto btn_agv2_home = new QPushButton("🏠 AGV-2 HOME");
+    btn_agv2_home->setStyleSheet("padding: 5px;");
+    connect(btn_agv2_home, &QPushButton::clicked, this, [this]() {
+        std_msgs::msg::String m; m.data = "HOME";
+        if (agv2_cmd_pub_) agv2_cmd_pub_->publish(m);
+    });
+    agv2_row->addWidget(btn_agv2_pause);
+    agv2_row->addWidget(btn_agv2_home);
+    fleet_l->addLayout(agv2_row);
+
+    auto btn_crane = new QPushButton("🏗️ AS/RS CRANE: PICK SHELF -> CONVEYOR");
+    btn_crane->setStyleSheet("background-color: #b45309; border-color: #f59e0b; padding: 6px;");
+    connect(btn_crane, &QPushButton::clicked, this, [this]() {
+        std_msgs::msg::String m; m.data = "RETRIEVE_NEXT";
+        if (asrs_cmd_pub_) asrs_cmd_pub_->publish(m);
+        logEvent("AS/RS Crane Command: Retrieving next pallet from High-Bay Shelf -> Inbound Conveyor.");
+    });
+    fleet_l->addWidget(btn_crane);
+
+    col3_layout->addWidget(fleet_box);
     col3_layout->addStretch();
     splitter->addWidget(col3);
 

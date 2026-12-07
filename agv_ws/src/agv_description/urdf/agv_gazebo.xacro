@@ -48,11 +48,11 @@
     <sensor type="ray" name="agv_lidar">
       <pose>0 0 0 0 0 0</pose>
       <visualize>false</visualize>
-      <update_rate>20.0</update_rate>
+      <update_rate>15.0</update_rate>
       <ray>
         <scan>
           <horizontal>
-            <samples>640</samples>
+            <samples>360</samples>
             <resolution>1</resolution>
             <min_angle>-3.141592</min_angle>
             <max_angle>3.141592</max_angle>
