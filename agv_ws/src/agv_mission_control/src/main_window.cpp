@@ -842,32 +842,32 @@ void AGVMissionControlWindow::processRosEvents()
         }
     }
 
-    // Autonomous Cargo Pick-and-Place Transport Mission Sequencer
+    // Autonomous Conveyor-to-AGV Pick-and-Drop Transport Mission Sequencer
     if (auto_cargo_mission_active_) {
         if (auto_cargo_step_ == 1) {
-            double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 6.5);
-            if (dist_to_st1 < 0.35 && !is_navigating_ && linear_speed_ < 0.08) {
-                logEvent("Step 2/4: Docked directly under Cargo Pod #1 at Station 1 (4.0, 6.5). Actuating Physical Lift Deck (80 mm)...");
+            double dist_to_st1 = std::hypot(robot_x_ - 3.85, robot_y_ - 6.50);
+            if (dist_to_st1 < 0.65 && !is_navigating_ && linear_speed_ < 0.08) {
+                logEvent("Step 2/4: Docked at Inbound Conveyor Port (3.85, 6.5). Handshaking PLC -> Rolling Pallet onto AGV Deck...");
                 onRaiseLiftClicked();
                 auto_cargo_step_ = 2;
             }
         } else if (auto_cargo_step_ == 2) {
             if (cargo_status_ == "LOADED" || cargo_status_ == "TRANSPORT") {
-                logEvent(QString("Step 3/4: Cargo Pod Physically Lifted & Weighed (%1 kg). Transporting Payload to Station 3 Drop Zone (-4.0, -6.5)...")
+                logEvent(QString("Step 3/4: Pallet Transferred & Locked on AGV Roller Deck (%1 kg). Navigating to Outbound Conveyor (-3.85, -6.5)...")
                          .arg(static_cast<double>(cargo_mass_), 0, 'f', 1));
-                dispatchToStation(2); // Station 3: Packaging & Drop Zone (-4.0, -6.5)
+                dispatchToStation(2); // Station 3: Outbound Conveyor Dock (-3.85, -6.5)
                 auto_cargo_step_ = 3;
             }
         } else if (auto_cargo_step_ == 3) {
-            double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-6.5));
-            if (dist_to_st3 < 0.35 && !is_navigating_ && linear_speed_ < 0.08) {
-                logEvent("Step 4/4: Arrived at Station 3 Drop Pad (-4.0, -6.5). Lowering Lift Deck to Place Cargo Pod on Floor...");
+            double dist_to_st3 = std::hypot(robot_x_ - (-3.85), robot_y_ - (-6.50));
+            if (dist_to_st3 < 0.65 && !is_navigating_ && linear_speed_ < 0.08) {
+                logEvent("Step 4/4: Docked at Outbound Conveyor Port (-3.85, -6.5). Rolling Pallet off AGV -> Outbound Belt...");
                 onLowerLiftClicked();
                 auto_cargo_step_ = 4;
             }
         } else if (auto_cargo_step_ == 4) {
             if (cargo_status_ == "IDLE" || cargo_status_ == "EMPTY") {
-                logEvent("=== Pick-and-Place Cargo Mission Complete! Pod placed at Station 3. Retreating to Home Hub (0.0, 0.0). ===");
+                logEvent("=== Conveyor Pick-and-Drop Complete! Outbound Belt clearing pallet; Inbound Conveyor advancing next pallet. Returning Home. ===");
                 auto_cargo_mission_active_ = false;
                 auto_cargo_step_ = 0;
                 dispatchToStation(4); // Home

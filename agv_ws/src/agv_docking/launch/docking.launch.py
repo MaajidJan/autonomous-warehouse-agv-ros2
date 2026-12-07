@@ -23,10 +23,10 @@ def generate_launch_description():
         }]
     )
 
-    cargo_node = Node(
+    station_plc_node = Node(
         package='agv_docking',
-        executable='agv_cargo_node',
-        name='agv_cargo_node',
+        executable='station_conveyor_plc',
+        name='station_conveyor_plc',
         output='screen'
     )
 
@@ -34,6 +34,6 @@ def generate_launch_description():
         DeclareLaunchArgument('marker_id', default_value='42', description='Target ArUco marker ID'),
         DeclareLaunchArgument('target_distance', default_value='0.25', description='Target docking stopping distance (m)'),
         docking_node,
-        cargo_node
+        station_plc_node
     ])
 

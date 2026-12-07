@@ -25,6 +25,7 @@ setup(
         'console_scripts': [
             'aruco_dock_node = agv_docking.aruco_dock_node:main',
             'agv_cargo_node = agv_docking.agv_cargo_node:main',
+            'station_conveyor_plc = agv_docking.station_conveyor_plc:main',
         ],
     },
 )
