@@ -10,6 +10,7 @@ mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv 2>/dev/null || true
 export DISPLAY=${DISPLAY:-:0}
 export QT_QPA_PLATFORM=xcb
 export GAZEBO_MASTER_URI=http://localhost:11346
+export IGN_PARTITION=agv_warehouse
 export ROS_DOMAIN_ID=77
 export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
 export GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim

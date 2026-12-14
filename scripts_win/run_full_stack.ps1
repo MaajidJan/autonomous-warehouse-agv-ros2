@@ -42,7 +42,7 @@ $guiArg        = if ($headless) { "false" } else { "true" }
 $nativeArg     = if ($headless -or $noApp) { "false" } else { "true" }
 $perceptionArg = if ($noYolo) { "false" } else { "true" }
 $rvizArg       = if ($rviz -and -not $headless) { "true" } else { "false" }
-$envSetup      = "export XDG_RUNTIME_DIR=/tmp/runtime-agv ; mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv ; export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; export GAZEBO_MASTER_URI=http://localhost:11346 ; export ROS_DOMAIN_ID=77 ; export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ; export GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim ; export GAZEBO_MODEL_DATABASE_URI='' ; "
+$envSetup      = "export XDG_RUNTIME_DIR=/tmp/runtime-agv ; mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv ; export DISPLAY=:0 ; export QT_QPA_PLATFORM=xcb ; export GAZEBO_MASTER_URI=http://localhost:11346 ; export IGN_PARTITION=agv_warehouse ; export ROS_DOMAIN_ID=77 ; export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA ; export GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim ; export GAZEBO_MODEL_DATABASE_URI='' ; "
 
 Write-Host "[BUILD] Ensuring workspace packages are up to date..." -ForegroundColor Cyan
 docker exec agv_dev_container bash -c "source /opt/ros/humble/setup.bash ; cd /home/agv/agv_ws ; colcon build --symlink-install --packages-select agv_description agv_sim agv_docking agv_perception agv_mission_control agv_bringup" | Out-Null

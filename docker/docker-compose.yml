@@ -26,6 +26,7 @@ services:
       - XDG_RUNTIME_DIR=/tmp/runtime-agv
       - QT_QPA_PLATFORM=xcb
       - GAZEBO_MASTER_URI=http://localhost:11346
+      - IGN_PARTITION=agv_warehouse
       - ROS_DOMAIN_ID=77
       - MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
       - GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim
