@@ -10,7 +10,7 @@ mkdir -p /tmp/runtime-agv && chmod 700 /tmp/runtime-agv 2>/dev/null || true
 export DISPLAY=${DISPLAY:-:0}
 export QT_QPA_PLATFORM=xcb
 export GAZEBO_MASTER_URI=http://localhost:11346
-export ROS_DOMAIN_ID=42
+export ROS_DOMAIN_ID=77
 export MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
 export GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim
 export GAZEBO_MODEL_PATH=/usr/share/gazebo-11/models:/home/agv/agv_ws/src/agv_sim/models:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models
