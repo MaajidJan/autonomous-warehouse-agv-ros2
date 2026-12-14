@@ -7,22 +7,34 @@
   <joint name="base_footprint_joint" type="fixed">
     <parent link="base_footprint"/>
     <child link="base_link"/>
-    <!-- Elevate base_link to the wheel rotational center axis -->
     <origin xyz="0.0 0.0 ${wheel_radius}" rpy="0 0 0"/>
   </joint>
 
-  <!-- ==================== Base Link (Main AGV Chassis) ==================== -->
+  <!-- ==================== Base Link (SSI-Style Industrial Roller-Transfer AGV Chassis) ==================== -->
   <link name="base_link">
-    <!-- Visual Representation -->
+    <!-- Main Clean White/Light-Grey Industrial Body -->
     <visual>
       <origin xyz="0.0 0.0 ${chassis_height / 2.0}" rpy="0 0 0"/>
       <geometry>
         <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
       </geometry>
-      <material name="industrial_yellow"/>
+      <material name="industrial_white">
+        <color rgba="0.92 0.93 0.95 1.0"/>
+      </material>
     </visual>
 
-    <!-- Top Surface Pallet / Cargo Deck Visual -->
+    <!-- Industrial Red Accent Bumper Band -->
+    <visual>
+      <origin xyz="0.0 0.0 0.045" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length + 0.015} ${chassis_width + 0.015} 0.04"/>
+      </geometry>
+      <material name="safety_red">
+        <color rgba="0.80 0.12 0.14 1.0"/>
+      </material>
+    </visual>
+
+    <!-- Dark Steel Top Deck Frame -->
     <visual>
       <origin xyz="0.0 0.0 ${chassis_height + 0.005}" rpy="0 0 0"/>
       <geometry>
@@ -39,42 +51,65 @@
       </geometry>
     </collision>
 
-    <!-- Mass & Moment of Inertia Tensor -->
     <xacro:box_inertia m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
   </link>
 
-  <!-- ==================== Industrial Actuated Electric Lift Deck ==================== -->
+  <!-- ==================== Powered Top Roller Transfer & Lift Deck ==================== -->
   <link name="lift_deck_link">
+    <!-- Roller Deck Steel Bed -->
     <visual>
-      <origin xyz="0.0 0.0 0.01" rpy="0 0 0"/>
+      <origin xyz="0.0 0.0 0.015" rpy="0 0 0"/>
       <geometry>
-        <box size="${chassis_length - 0.12} ${chassis_width - 0.08} 0.02"/>
+        <box size="${chassis_length - 0.08} ${chassis_width - 0.06} 0.025"/>
       </geometry>
       <material name="matte_dark_grey"/>
     </visual>
-    <!-- Scissor Structure Visual Indicators -->
+
+    <!-- Industrial Red Side Guide Rails (matches conveyor transfer stations) -->
     <visual>
-      <origin xyz="0.18 0.18 0.0" rpy="0 0.25 0"/>
-      <geometry><box size="0.10 0.02 0.01"/></geometry>
-      <material name="industrial_yellow"/>
+      <origin xyz="0.0 ${(chassis_width - 0.06)/2.0} 0.045" rpy="0 0 0"/>
+      <geometry><box size="${chassis_length - 0.06} 0.03 0.055"/></geometry>
+      <material name="safety_red">
+        <color rgba="0.80 0.12 0.14 1.0"/>
+      </material>
     </visual>
     <visual>
-      <origin xyz="-0.18 0.18 0.0" rpy="0 -0.25 0"/>
-      <geometry><box size="0.10 0.02 0.01"/></geometry>
-      <material name="industrial_yellow"/>
+      <origin xyz="0.0 ${-(chassis_width - 0.06)/2.0} 0.045" rpy="0 0 0"/>
+      <geometry><box size="${chassis_length - 0.06} 0.03 0.055"/></geometry>
+      <material name="safety_red">
+        <color rgba="0.80 0.12 0.14 1.0"/>
+      </material>
+    </visual>
+
+    <!-- 5 Metallic Powered Transfer Rollers -->
+    <visual>
+      <origin xyz="-0.26 0.0 0.042" rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.022" length="${chassis_width - 0.12}"/></geometry>
+      <material name="steel_roller"><color rgba="0.72 0.75 0.78 1.0"/></material>
     </visual>
     <visual>
-      <origin xyz="0.18 -0.18 0.0" rpy="0 0.25 0"/>
-      <geometry><box size="0.10 0.02 0.01"/></geometry>
-      <material name="industrial_yellow"/>
+      <origin xyz="-0.13 0.0 0.042" rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.022" length="${chassis_width - 0.12}"/></geometry>
+      <material name="steel_roller"><color rgba="0.72 0.75 0.78 1.0"/></material>
     </visual>
     <visual>
-      <origin xyz="-0.18 -0.18 0.0" rpy="0 -0.25 0"/>
-      <geometry><box size="0.10 0.02 0.01"/></geometry>
-      <material name="industrial_yellow"/>
+      <origin xyz="0.0 0.0 0.042" rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.022" length="${chassis_width - 0.12}"/></geometry>
+      <material name="steel_roller"><color rgba="0.72 0.75 0.78 1.0"/></material>
     </visual>
+    <visual>
+      <origin xyz="0.13 0.0 0.042" rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.022" length="${chassis_width - 0.12}"/></geometry>
+      <material name="steel_roller"><color rgba="0.72 0.75 0.78 1.0"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0.26 0.0 0.042" rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.022" length="${chassis_width - 0.12}"/></geometry>
+      <material name="steel_roller"><color rgba="0.72 0.75 0.78 1.0"/></material>
+    </visual>
+
     <collision>
-      <origin xyz="0.0 0.0 0.01" rpy="0 0 0"/>
+      <origin xyz="0.0 0.0 0.015" rpy="0 0 0"/>
       <geometry>
         <box size="${chassis_length - 0.12} ${chassis_width - 0.08} 0.02"/>
       </geometry>
@@ -91,13 +126,12 @@
     <dynamics damping="150.0" friction="5.0"/>
   </joint>
 
-  <!-- Gazebo Material & High-Friction Contact Surface Binding -->
   <gazebo reference="base_link">
-    <material>Gazebo/Yellow</material>
+    <material>Gazebo/White</material>
   </gazebo>
 
   <gazebo reference="lift_deck_link">
-    <material>Gazebo/DarkGrey</material>
+    <material>Gazebo/Red</material>
     <mu1>2.0</mu1>
     <mu2>2.0</mu2>
     <kp>100000000.0</kp>
@@ -107,4 +141,3 @@
   </gazebo>
 
 </robot>
-
