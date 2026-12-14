@@ -126,6 +126,11 @@ private:
 
     double max_linear_vel_{0.60};
     double max_angular_vel_{0.80};
+    bool keyboard_teleop_enabled_{false};
+    bool key_fwd_{false};
+    bool key_rev_{false};
+    bool key_left_{false};
+    bool key_right_{false};
 
     // Cargo & Lift System State
     QString cargo_status_{"IDLE"};
@@ -172,6 +177,7 @@ private:
     WarehouseRadarWidget *radar_widget_{nullptr};
 
     QLabel *camera_label_{nullptr};
+    QCheckBox *keyboard_teleop_chk_{nullptr};
     QSlider *linear_slider_{nullptr};
     QSlider *angular_slider_{nullptr};
     QLabel *linear_val_lbl_{nullptr};

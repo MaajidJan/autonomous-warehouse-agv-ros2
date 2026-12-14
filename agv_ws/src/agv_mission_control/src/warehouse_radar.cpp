@@ -7,9 +7,9 @@
 #include <algorithm>
 
 extern const std::vector<WarehouseStation> NATIVE_STATIONS = {
-    {"Station 1: Inbound Receiving (Pick Pod #1)", 4.0, 6.5, 1.57, "#00d2ff"},
+    {"Station 1: Inbound Conveyor Dock (Pick)", 3.85, 6.5, 0.0, "#00d2ff"},
     {"Station 2: Transfer Cart Staging", 5.0, 0.0, 0.0, "#ffaa00"},
-    {"Station 3: Packaging & Drop Zone (Place Pod)", -4.0, -6.5, -1.57, "#00ff88"},
+    {"Station 3: Outbound Conveyor Dock (Drop)", -3.85, -6.5, 3.14159, "#00ff88"},
     {"Station 4: Charging Pad (ArUco)", -6.8, 0.0, 3.14, "#ff3366"},
     {"Home: Central Staging Hub", 0.0, 0.0, 0.0, "#aa88ff"}
 };
@@ -232,6 +232,20 @@ void WarehouseRadarWidget::paintEvent(QPaintEvent * /*event*/)
             painter.drawEllipse(QPointF(hx, hy), pt_rad, pt_rad);
         }
     }
+
+    // 4.5. Stationary Inbound & Outbound Motorized Roller Conveyors
+    auto draw_conveyor = [&](double cx, double cy, const QColor &col, const QString &tag) {
+        auto [tlx, tly] = worldToScreen(cx - 1.55, cy + 0.48);
+        auto [brx, bry] = worldToScreen(cx + 1.55, cy - 0.48);
+        painter.setPen(QPen(col, 2));
+        painter.setBrush(QBrush(QColor(col.red(), col.green(), col.blue(), 65)));
+        painter.drawRoundedRect(QRectF(tlx, tly, brx - tlx, bry - tly), 3, 3);
+        painter.setPen(QPen(QColor(235, 240, 248)));
+        painter.setFont(QFont("Segoe UI", 7, QFont::Bold));
+        painter.drawText(static_cast<int>(tlx) + 4, static_cast<int>(tly) - 4, tag);
+    };
+    draw_conveyor(6.20, 6.50, QColor(220, 60, 70), "INBOUND CONVEYOR");
+    draw_conveyor(-6.20, -6.50, QColor(16, 185, 129), "OUTBOUND CONVEYOR");
 
     // 5. Predefined Warehouse Stations
     for (size_t i = 0; i < NATIVE_STATIONS.size(); ++i) {

@@ -351,6 +351,7 @@ AGVMissionControlWindow::AGVMissionControlWindow(rclcpp::Node::SharedPtr node, Q
 void AGVMissionControlWindow::initUi()
 {
     setWindowTitle("Autonomous Warehouse AGV - Native Mission Control Center");
+    setFocusPolicy(Qt::StrongFocus);
     resize(1360, 840);
     setStyleSheet(R"(
         QMainWindow { background-color: #0d1117; }
@@ -638,6 +639,29 @@ void AGVMissionControlWindow::initUi()
 
     auto teleop_box = new QGroupBox("MANUAL TELEOPERATION CONSOLE");
     auto teleop_l = new QVBoxLayout(teleop_box);
+
+    keyboard_teleop_chk_ = new QCheckBox("⌨ Keyboard Control (WASD / Arrows, Space=Stop)");
+    keyboard_teleop_chk_->setChecked(false);
+    keyboard_teleop_chk_->setFocusPolicy(Qt::NoFocus);
+    keyboard_teleop_chk_->setStyleSheet("QCheckBox { font-size: 11px; font-weight: bold; color: #58a6ff; padding: 2px 0px; }");
+    connect(keyboard_teleop_chk_, &QCheckBox::toggled, this, [this](bool checked) {
+        keyboard_teleop_enabled_ = checked;
+        key_fwd_ = key_rev_ = key_left_ = key_right_ = false;
+        if (checked) {
+            if (is_patrol_active_ || is_navigating_ || auto_cargo_mission_active_) {
+                pauseMission();
+            }
+            this->setFocus(Qt::OtherFocusReason);
+            keyboard_teleop_chk_->setStyleSheet("QCheckBox { font-size: 11px; font-weight: bold; color: #34d399; padding: 2px 0px; }");
+            logEvent("⌨ Keyboard Manual Control ENABLED (W/A/S/D or Arrow Keys, Space = Stop).");
+        } else {
+            stopRobot();
+            keyboard_teleop_chk_->setStyleSheet("QCheckBox { font-size: 11px; font-weight: bold; color: #58a6ff; padding: 2px 0px; }");
+            logEvent("⌨ Keyboard Manual Control DISABLED (Autonomous Mode Ready).");
+        }
+    });
+    teleop_l->addWidget(keyboard_teleop_chk_);
+
     auto pad_l = new QGridLayout();
 
     auto btn_fwd = new QPushButton("▲\nFWD");
@@ -813,6 +837,14 @@ void AGVMissionControlWindow::processRosEvents()
 
         state_badge_->setText("🚨 EMERGENCY STOPPED");
         state_badge_->setStyleSheet("background-color: #8b1113; color: #ff7b72; font-size: 12px; font-weight: 900; padding: 6px 14px; border-radius: 6px; border: 1px solid #da3633;");
+    } else if (keyboard_teleop_enabled_) {
+        double vx = (key_fwd_ ? max_linear_vel_ : 0.0) - (key_rev_ ? max_linear_vel_ : 0.0);
+        double wz = (key_left_ ? max_angular_vel_ : 0.0) - (key_right_ ? max_angular_vel_ : 0.0);
+        if (vx != 0.0 || wz != 0.0) {
+            setTeleopCmd(vx, wz);
+        }
+        state_badge_->setText("⌨ MANUAL KEYBOARD MODE");
+        state_badge_->setStyleSheet("background-color: #1f6feb; color: #ffffff; font-size: 12px; font-weight: 900; padding: 6px 14px; border-radius: 6px; border: 1px solid #58a6ff;");
     } else if (is_patrol_active_) {
         state_badge_->setText(QString("PATROL LOOP: %1").arg(NATIVE_STATIONS[patrol_step_].name.split(":")[0]));
         state_badge_->setStyleSheet("background-color: #1f6feb; color: #ffffff; font-size: 12px; font-weight: 900; padding: 6px 14px; border-radius: 6px; border: 1px solid #388bfd;");
@@ -842,32 +874,32 @@ void AGVMissionControlWindow::processRosEvents()
         }
     }
 
-    // Autonomous Cargo Pick-and-Place Transport Mission Sequencer
+    // Autonomous Conveyor-to-AGV Pick-and-Drop Transport Mission Sequencer
     if (auto_cargo_mission_active_) {
         if (auto_cargo_step_ == 1) {
-            double dist_to_st1 = std::hypot(robot_x_ - 4.0, robot_y_ - 6.5);
-            if (dist_to_st1 < 0.35 && !is_navigating_ && linear_speed_ < 0.08) {
-                logEvent("Step 2/4: Docked directly under Cargo Pod #1 at Station 1 (4.0, 6.5). Actuating Physical Lift Deck (80 mm)...");
+            double dist_to_st1 = std::hypot(robot_x_ - 3.85, robot_y_ - 6.50);
+            if (dist_to_st1 < 0.65 && !is_navigating_ && linear_speed_ < 0.08) {
+                logEvent("Step 2/4: Docked at Inbound Conveyor Port (3.85, 6.5). Handshaking PLC -> Rolling Pallet onto AGV Deck...");
                 onRaiseLiftClicked();
                 auto_cargo_step_ = 2;
             }
         } else if (auto_cargo_step_ == 2) {
             if (cargo_status_ == "LOADED" || cargo_status_ == "TRANSPORT") {
-                logEvent(QString("Step 3/4: Cargo Pod Physically Lifted & Weighed (%1 kg). Transporting Payload to Station 3 Drop Zone (-4.0, -6.5)...")
+                logEvent(QString("Step 3/4: Pallet Transferred & Locked on AGV Roller Deck (%1 kg). Navigating to Outbound Conveyor (-3.85, -6.5)...")
                          .arg(static_cast<double>(cargo_mass_), 0, 'f', 1));
-                dispatchToStation(2); // Station 3: Packaging & Drop Zone (-4.0, -6.5)
+                dispatchToStation(2); // Station 3: Outbound Conveyor Dock (-3.85, -6.5)
                 auto_cargo_step_ = 3;
             }
         } else if (auto_cargo_step_ == 3) {
-            double dist_to_st3 = std::hypot(robot_x_ - (-4.0), robot_y_ - (-6.5));
-            if (dist_to_st3 < 0.35 && !is_navigating_ && linear_speed_ < 0.08) {
-                logEvent("Step 4/4: Arrived at Station 3 Drop Pad (-4.0, -6.5). Lowering Lift Deck to Place Cargo Pod on Floor...");
+            double dist_to_st3 = std::hypot(robot_x_ - (-3.85), robot_y_ - (-6.50));
+            if (dist_to_st3 < 0.65 && !is_navigating_ && linear_speed_ < 0.08) {
+                logEvent("Step 4/4: Docked at Outbound Conveyor Port (-3.85, -6.5). Rolling Pallet off AGV -> Outbound Belt...");
                 onLowerLiftClicked();
                 auto_cargo_step_ = 4;
             }
         } else if (auto_cargo_step_ == 4) {
             if (cargo_status_ == "IDLE" || cargo_status_ == "EMPTY") {
-                logEvent("=== Pick-and-Place Cargo Mission Complete! Pod placed at Station 3. Retreating to Home Hub (0.0, 0.0). ===");
+                logEvent("=== Conveyor Pick-and-Drop Complete! Outbound Belt clearing pallet; Inbound Conveyor advancing next pallet. Returning Home. ===");
                 auto_cargo_mission_active_ = false;
                 auto_cargo_step_ = 0;
                 dispatchToStation(4); // Home
@@ -1060,36 +1092,64 @@ void AGVMissionControlWindow::stopRobot()
 
 void AGVMissionControlWindow::keyPressEvent(QKeyEvent *event)
 {
+    if (!keyboard_teleop_enabled_) {
+        QMainWindow::keyPressEvent(event);
+        return;
+    }
     if (event->isAutoRepeat()) return;
     if (is_emergency_stopped_) {
+        key_fwd_ = key_rev_ = key_left_ = key_right_ = false;
         stopRobot();
         return;
     }
     int k = event->key();
     if (k == Qt::Key_Up || k == Qt::Key_W) {
-        setTeleopCmd(max_linear_vel_, 0.0);
+        key_fwd_ = true;
     } else if (k == Qt::Key_Down || k == Qt::Key_S) {
-        setTeleopCmd(-max_linear_vel_, 0.0);
+        key_rev_ = true;
     } else if (k == Qt::Key_Left || k == Qt::Key_A) {
-        setTeleopCmd(0.0, max_angular_vel_);
+        key_left_ = true;
     } else if (k == Qt::Key_Right || k == Qt::Key_D) {
-        setTeleopCmd(0.0, -max_angular_vel_);
+        key_right_ = true;
     } else if (k == Qt::Key_Space) {
+        key_fwd_ = key_rev_ = key_left_ = key_right_ = false;
         stopRobot();
+        return;
     } else {
         QMainWindow::keyPressEvent(event);
+        return;
     }
+    double vx = (key_fwd_ ? max_linear_vel_ : 0.0) - (key_rev_ ? max_linear_vel_ : 0.0);
+    double wz = (key_left_ ? max_angular_vel_ : 0.0) - (key_right_ ? max_angular_vel_ : 0.0);
+    setTeleopCmd(vx, wz);
 }
 
 void AGVMissionControlWindow::keyReleaseEvent(QKeyEvent *event)
 {
+    if (!keyboard_teleop_enabled_) {
+        QMainWindow::keyReleaseEvent(event);
+        return;
+    }
     if (event->isAutoRepeat()) return;
     int k = event->key();
-    if (k == Qt::Key_Up || k == Qt::Key_Down || k == Qt::Key_Left || k == Qt::Key_Right ||
-        k == Qt::Key_W || k == Qt::Key_A || k == Qt::Key_S || k == Qt::Key_D) {
-        stopRobot();
+    if (k == Qt::Key_Up || k == Qt::Key_W) {
+        key_fwd_ = false;
+    } else if (k == Qt::Key_Down || k == Qt::Key_S) {
+        key_rev_ = false;
+    } else if (k == Qt::Key_Left || k == Qt::Key_A) {
+        key_left_ = false;
+    } else if (k == Qt::Key_Right || k == Qt::Key_D) {
+        key_right_ = false;
     } else {
         QMainWindow::keyReleaseEvent(event);
+        return;
+    }
+    double vx = (key_fwd_ ? max_linear_vel_ : 0.0) - (key_rev_ ? max_linear_vel_ : 0.0);
+    double wz = (key_left_ ? max_angular_vel_ : 0.0) - (key_right_ ? max_angular_vel_ : 0.0);
+    if (vx == 0.0 && wz == 0.0) {
+        stopRobot();
+    } else {
+        setTeleopCmd(vx, wz);
     }
 }
 
