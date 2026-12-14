@@ -1,3 +1,4 @@
+name: agv_warehouse
 services:
   agv_dev:
     build:
@@ -24,6 +25,9 @@ services:
       - WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}
       - XDG_RUNTIME_DIR=/tmp/runtime-agv
       - QT_QPA_PLATFORM=xcb
+      - GAZEBO_MASTER_URI=http://localhost:11346
+      - ROS_DOMAIN_ID=42
+      - MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA
       - GAZEBO_RESOURCE_PATH=/usr/share/gazebo-11:/home/agv/agv_ws/src/agv_sim
       - GAZEBO_MODEL_PATH=/usr/share/gazebo-11/models:/home/agv/agv_ws/src/agv_sim/models:/home/agv/agv_ws/src/aws-robomaker-small-warehouse-world/models
       - GAZEBO_MODEL_DATABASE_URI=
